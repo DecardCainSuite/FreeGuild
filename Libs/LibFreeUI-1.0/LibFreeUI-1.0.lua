@@ -7,7 +7,8 @@
      local kit = LibStub("LibFreeUI-1.0"):New({ name = "FreeGuildOptions", title = "Free Guild", sub = "Guild ranks",
                                                  icon = path, w = 860, h = 640, addon = "FreeGuild" })
 ]]
-local MAJOR, MINOR = "LibFreeUI-1.0", 4
+local MAJOR, MINOR = "LibFreeUI-1.0", 6   -- 6: side navigation (o.nav), page builder (kit:Column), aligned label column
+-- 5: SliderRow follows its number box while typing, commits on focus loss
 local lib = LibStub and LibStub:NewLibrary(MAJOR, MINOR)
 if not lib then return end
 
@@ -38,7 +39,9 @@ function lib:New(o)
     k.o = o
     k.W, k.H = o.w or 760, o.h or 600
     k.PAD, k.GAP = 18, 40
-    k.COLW = (k.W - 2 * k.PAD - k.GAP) / 2
+    -- o.nav: a side list of pages (groups of { key, label }) instead of tabs; the pages get the width left of it
+    k.NAVW = o.nav and (o.navW or 176) or 0
+    k.COLW = (k.W - k.NAVW - 2 * k.PAD - k.GAP) / 2
     k.LX, k.RX = k.PAD, k.PAD + k.COLW + k.GAP
     k.ROW = o.row or 36
     k.media = o.media or ("Interface\\AddOns\\" .. (o.addon or "") .. "\\Media\\")
@@ -55,11 +58,12 @@ function Kit:Y(i) return -22 - (i - 1) * self.ROW end
 
 -- point: anchor of the element at (x, y) from the parent's top-left. right: x is a right edge. width: stretched.
 function Kit:Flow(obj, point, x, y, width, right)
+    if self.noFlow then return end   -- the page builder anchors its rows to both edges itself
     self.flow[#self.flow + 1] = { o = obj, p = point, x = x, y = y, w = width, right = right }
 end
 function Kit:Reflow(width)
     width = math.max(self.W, width or self.W)
-    local colW = (width - 2 * self.PAD - self.GAP) / 2
+    local colW = (width - self.NAVW - 2 * self.PAD - self.GAP) / 2
     local dC = colW - self.COLW
     local rx = self.PAD + colW + self.GAP
     for _, e in ipairs(self.flow) do
@@ -273,17 +277,35 @@ function lib.fmtNum(v)
     return s
 end
 
+-- the label column of a row: every control of a column starts at the same x (6: was 110 px for sliders,
+-- 120 for dropdowns, so long labels ran under the controls)
+function Kit:LW(width) return math.floor(math.max(130, math.min(200, width * 0.42))) end
+-- a label cut to its column, with the whole text in a tooltip when it does not fit
+function Kit:FitLabel(fs, w)
+    fs:SetWidth(w); fs:SetWordWrap(false)
+    if (fs:GetStringWidth() or 0) > w + 1 then
+        local hit = CreateFrame("Frame", nil, fs:GetParent())
+        hit:SetAllPoints(fs); hit:EnableMouse(true)
+        hit:SetScript("OnEnter", function(s) GameTooltip:SetOwner(s, "ANCHOR_TOP"); GameTooltip:AddLine(fs:GetText() or "", 1, 1, 1, true); GameTooltip:Show() end)
+        hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+end
+
 -- o = { lo, hi, step, min, max (hard limits for typed values, optional) }
 function Kit:SliderRow(parent, text, x, y, width, get, set, o)
-    self:Label(parent, text, x, y - 5)
+    local lw = self:LW(width)
+    local lbl = self:Label(parent, text, x, y - 5)
+    self:FitLabel(lbl, lw - 12)
     local box = self:InputBox(parent, 64)
     box:SetJustifyH("CENTER")
     box:SetPoint("TOPRIGHT", parent, "TOPLEFT", x + width, y)
     self:Flow(box, "TOPRIGHT", x + width, y, nil, true)
     local s = CreateFrame("Slider", nil, parent)
     s:SetOrientation("HORIZONTAL")
-    s:SetSize(width - 110 - 64 - 12, 18)
-    self:Flow(s, nil, 0, 0, width - 110 - 64 - 12)
+    -- s:SetSize(width - 110 - 64 - 12, 18)
+    -- self:Flow(s, nil, 0, 0, width - 110 - 64 - 12)
+    s:SetSize(width - lw - 64 - 12, 18)
+    self:Flow(s, nil, 0, 0, width - lw - 64 - 12)
     s:SetPoint("RIGHT", box, "LEFT", -12, 0)
     s:SetMinMaxValues(o.lo, o.hi)
     s:SetValueStep(o.step)
@@ -311,20 +333,42 @@ function Kit:SliderRow(parent, text, x, y, width, get, set, o)
         if updating then return end
         v = math.floor(v / o.step + 0.5) * o.step
         set(clamp(v))
+        if box and not box:HasFocus() then box:SetText(lib.fmtNum(clamp(v))) end
     end)
     s:SetScript("OnMouseWheel", function(_, d)
         local v = (tonumber(get()) or 0) + d * o.step * (IsShiftKeyDown() and 10 or 1)
         set(clamp(v))
+        if self.Refresh then self:Refresh() end   -- setters do not always refresh (Free Threat): redraw here
     end)
     s:SetScript("OnEnter", function() thumb:SetVertexColor(unpack(C.accent)) end)
     s:SetScript("OnLeave", function() thumb:SetVertexColor(unpack(C.text)) end)
     local kit = self
     box:SetScript("OnEnterPressed", function(b)
         local v = lib.num(b:GetText())
+        if v ~= nil then set(clamp(v)) end
+        b.cancel = true          -- the focus loss below must not set it a second time
         b:ClearFocus()
-        if v ~= nil then set(clamp(v)) else kit:Refresh() end
+        kit:Refresh()            -- setters do not always refresh: the slider and the box show the kept value
     end)
-    box:SetScript("OnEscapePressed", function(b) b:ClearFocus(); kit:Refresh() end)
+    box:SetScript("OnEscapePressed", function(b) b.cancel = true; b:ClearFocus(); kit:Refresh() end)
+    -- typing moves the slider at once (nothing is saved yet: "2" on the way to "240" must not resize anything)
+    box:SetScript("OnTextChanged", function(b, userInput)
+        if not userInput then return end      -- SetText from a refresh fires this too, later
+        local v = lib.num(b:GetText())
+        if v == nil then return end
+        updating = true
+        s:SetValue(math.max(o.lo, math.min(o.hi, clamp(v))))
+        updating = false
+        paint(clamp(v))
+    end)
+    box:HookScript("OnEditFocusGained", function(b) b.cancel = nil end)
+    -- leaving the box (click elsewhere, Tab) keeps what was typed, like Enter
+    box:HookScript("OnEditFocusLost", function(b)
+        if b.cancel then b.cancel = nil; return end
+        local v = lib.num(b:GetText())
+        if v ~= nil and v ~= tonumber(get()) then set(clamp(v)) end
+        kit:Refresh()
+    end)
     self:OnRefresh(function()
         local v = tonumber(get()) or o.lo
         updating = true
@@ -333,14 +377,16 @@ function Kit:SliderRow(parent, text, x, y, width, get, set, o)
         paint(v)
         if not box:HasFocus() then box:SetText(lib.fmtNum(v)) end
     end)
-    return s, box
+    return s, box, lbl
 end
 
 -- items: { { key=, label= }, ... } or a function returning that. labelW: width of the label (0 = no label)
 function Kit:Dropdown(parent, text, x, y, width, getItems, get, set, labelW)
     if type(getItems) ~= "function" then local items = getItems; getItems = function() return items end end
-    labelW = labelW or (text and 120 or 0)
-    if text then self:Label(parent, text, x, y - 5) end
+    -- labelW = labelW or (text and 120 or 0)
+    labelW = labelW or (text and self:LW(width) or 0)
+    local lbl
+    if text then lbl = self:Label(parent, text, x, y - 5); if labelW > 12 then self:FitLabel(lbl, labelW - 12) end end
     local kit = self
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(width - labelW, 26)
@@ -348,6 +394,8 @@ function Kit:Dropdown(parent, text, x, y, width, getItems, get, set, labelW)
     self:Flow(b, "TOPRIGHT", x + width, y, width - labelW, true)
     local bg = self:Fill(b, C.control); bg:SetAllPoints()
     self:Border(b, 0.08)
+    -- item.texture: the closed box and the row show the texture behind the name (as Free Swing's bar textures)
+    local prev = b:CreateTexture(nil, "ARTWORK"); prev:SetPoint("TOPLEFT", 1, -1); prev:SetPoint("BOTTOMRIGHT", -22, 1); prev:SetAlpha(0.35); prev:Hide()
     local val = self:Text(b, 13, C.text); val:SetPoint("LEFT", 8, 0); val:SetPoint("RIGHT", -24, 0); val:SetWordWrap(false)
     local arrow = self:Text(b, 12, C.dim); arrow:SetPoint("RIGHT", -8, 0); arrow:SetText("v")
     b:SetScript("OnEnter", function() bg:SetVertexColor(unpack(C.hover)) end)
@@ -370,6 +418,7 @@ function Kit:Dropdown(parent, text, x, y, width, getItems, get, set, labelW)
         r:SetHeight(RH)
         r:SetPoint("TOPLEFT", 1, -1 - (i - 1) * RH); r:SetPoint("TOPRIGHT", -1, -1 - (i - 1) * RH)
         r.hl = self:Fill(r, { 1, 1, 1, 0.08 }, "ARTWORK", 2); r.hl:SetAllPoints(); r.hl:Hide()
+        r.tex = r:CreateTexture(nil, "ARTWORK", nil, 0); r.tex:SetPoint("TOPLEFT", 2, -2); r.tex:SetPoint("BOTTOMRIGHT", -8, 2); r.tex:SetAlpha(0.45); r.tex:Hide()
         r.text = self:Text(r, 12, C.text); r.text:SetPoint("LEFT", 8, 0); r.text:SetPoint("RIGHT", -8, 0); r.text:SetWordWrap(false)
         -- item.check = true/false: a check box (filled orange when on); item.sep = a separator line
         r.box = self:Fill(r, C.control, "ARTWORK", 1); r.box:SetSize(12, 12); r.box:SetPoint("LEFT", 8, 0); r.box:Hide()
@@ -409,6 +458,7 @@ function Kit:Dropdown(parent, text, x, y, width, getItems, get, set, labelW)
                 r.key, r.keepOpen, r.isSep = it.key, it.keepOpen and true or false, it.sep and true or false
                 PaintFont(r.text, it, 12)
                 r.sep:SetShown(r.isSep)
+                if it.texture then r.tex:SetTexture(it.texture); r.tex:Show() else r.tex:Hide() end
                 r.text:ClearAllPoints(); r.text:SetPoint("RIGHT", -8, 0)
                 if it.check ~= nil then
                     r.box:Show(); r.box:SetVertexColor(unpack(it.check and C.accent or C.control))
@@ -444,8 +494,11 @@ function Kit:Dropdown(parent, text, x, y, width, getItems, get, set, labelW)
         local label, sel
         for _, it in ipairs(getItems()) do if it.key == cur then label = it.label; sel = it end end
         PaintFont(val, sel, 13)
+        if sel and sel.texture then prev:SetTexture(sel.texture); prev:Show() else prev:Hide() end
         val:SetText(label or (cur ~= nil and tostring(cur)) or b.placeholder)
     end)
+    b.labelFS = lbl
+    b.list = list
     return b
 end
 
@@ -474,6 +527,18 @@ function Kit:OutlineDropdown(parent, text, x, y, width, get, set, labelW)
             { key = "NONE", label = "Shadow" }, { key = "CLEAN", label = "None" }, { key = "OUTLINE", label = "Outline" },
             { key = "THICKOUTLINE", label = "Thick outline" }, { key = "MONOCHROMEOUTLINE", label = "Pixel outline" } }
         return src
+    end
+    return self:Dropdown(parent, text, x, y, width, items, get, set, labelW)
+end
+
+-- Bar texture picker: every row shows its texture (LibFreeMedia-1.0, LibSharedMedia through it)
+function Kit:TextureDropdown(parent, text, x, y, width, get, set, labelW)
+    local function items()
+        local LFM = LibStub and LibStub("LibFreeMedia-1.0", true)
+        local out = {}
+        for i, t in ipairs((LFM and LFM.ListTextures and LFM:ListTextures()) or {}) do out[i] = { key = t.key, label = t.label, texture = t.path } end
+        if #out == 0 then out[1] = { key = "FLAT", label = "Flat", texture = WHITE } end
+        return out
     end
     return self:Dropdown(parent, text, x, y, width, items, get, set, labelW)
 end
@@ -560,7 +625,11 @@ function Kit:Build()
                 local on = not info.on or info.on()
                 card.bg:SetVertexColor(unpack(sel and C.control or C.panel))
                 card.mark:SetShown(sel and true or false)
-                card.dot:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], on and 1 or 0.25)
+                -- info.dot() -> r, g, b: the dot in the card's own colour (Free Swing: the bar colour); info.titleFn(): a name that changes
+                local dr, dg, db = C.accent[1], C.accent[2], C.accent[3]
+                if info.dot then dr, dg, db = info.dot() end
+                card.dot:SetVertexColor(dr, dg, db, on and 1 or 0.25)
+                if info.titleFn then card.name:SetText(info.titleFn()) end
                 card.name:SetTextColor(unpack(on and C.text or C.muted))
                 card.state:SetText(info.state and info.state() or "")
             end)
@@ -569,14 +638,19 @@ function Kit:Build()
         top = -120
     end
 
+    -- o.topExtra: room under the cards (a live preview, Free Swing): kit.previewTop is where it starts
+    self.previewTop = top - 4
+    if o.topExtra then top = top - o.topExtra end
     local pages, tabButtons = {}, {}
     self.pages = pages
     self.activeTab = o.tabs and o.tabs[1][1]
+    if o.nav then self:BuildNav(frame, top, pages) end
     local tabY = top
     local line = self:Fill(frame, { 1, 1, 1, 0.07 }, "BORDER"); line:SetHeight(1)
     line:SetPoint("TOPLEFT", PAD, tabY - 30); line:SetPoint("TOPRIGHT", -PAD, tabY - 30)
+    if o.nav then line:Hide() end
     local tx = PAD
-    for _, t in ipairs(o.tabs or {}) do
+    for _, t in ipairs((not o.nav and o.tabs) or {}) do
         local b = CreateFrame("Button", nil, frame)
         b.label = self:Text(b, 14, C.dim); b.label:SetPoint("LEFT"); b.label:SetText(t[2])
         b:SetSize((b.label:GetStringWidth() or 60) + 4, 30)
@@ -618,6 +692,415 @@ function Kit:Build()
     frame:SetScript("OnHide", function() if lib.openList then lib.openList:Hide(); lib.openList = nil end end)
     frame:Hide()
     return pages, footer
+end
+
+-- ------------------------------------------------------------ side navigation (6)
+-- o.nav = { { "Group", { { "key", "Label" }, ... } }, ... }   (a group may have no title: { false, {...} })
+-- o.navShown(key) hides a page; o.crumb() puts a prefix in the path above the page (the selected card, e.g. "Player").
+-- Each page is a scrolling frame: pages[key] is its content; build it with kit:Column(pages[key]).
+function Kit:BuildNav(frame, top, pages)
+    local o, kit = self.o, self
+    local st = { get = function() return kit.activeTab end, set = function(k) kit.activeTab = k end }
+    local side = self:NavList(frame, pages, { nav = o.nav, shown = o.navShown, crumb = o.crumb, top = top, bottom = 56 + (o.bottom or 0),
+                                              width = self.NAVW, pageW = self.W - self.NAVW, state = st })
+    self.navSide = side
+    self.activeTab = st.first
+end
+function Kit:Select(key)
+    self.activeTab = key
+    if lib.openList then lib.openList:Hide(); lib.openList = nil end
+    local pg = self.pages and self.pages[key]
+    if pg and pg.scroll then pg.scroll:SetVerticalScroll(0) end
+    self:Refresh()
+end
+-- A side list inside one page of a window with tabs (Free LFG's Options, Free Guild's Rules...):
+-- local sub = kit:SubNav(pages.options, { { "Group", { { "key", "Label" }, ... } }, ... })   -> sub.pages[key], sub:Select(key)
+function Kit:SubNav(parent, nav, o)
+    o = o or {}
+    local sub = { pages = {}, active = nil }
+    local kit = self
+    sub.state = { get = function() return sub.active end, set = function(k) sub.active = k end }
+    function sub:Select(key)
+        sub.active = key
+        if lib.openList then lib.openList:Hide(); lib.openList = nil end
+        local pg = sub.pages[key]
+        if pg and pg.scroll then pg.scroll:SetVerticalScroll(0) end
+        kit:Refresh()
+    end
+    sub.side = self:NavList(parent, sub.pages, { nav = nav, shown = o.shown, crumb = o.crumb, top = 0, bottom = 0, width = o.width or 176,
+                                                 pageW = self.W - (o.width or 176), state = sub.state, select = function(k) sub:Select(k) end })
+    sub.active = sub.state.first
+    return sub
+end
+-- the list itself: groups with an orange title, one row per page, the selected one marked; each page a scroll frame
+function Kit:NavList(frame, pages, n)
+    local kit = self
+    local NAVW, top, BOT, st = n.width, n.top, n.bottom, n.state
+    local select = n.select or function(k) kit:Select(k) end
+    local side = CreateFrame("Frame", nil, frame)
+    side:SetPoint("TOPLEFT", 0, top - 6); side:SetPoint("BOTTOMLEFT", 0, BOT); side:SetWidth(NAVW)
+    local sbg = self:Fill(side, { 0.055, 0.058, 0.068, 1 }, "BACKGROUND", -5); sbg:SetAllPoints()
+    local sl = self:Fill(side, { 1, 1, 1, 0.06 }, "BORDER"); sl:SetWidth(1); sl:SetPoint("TOPRIGHT"); sl:SetPoint("BOTTOMRIGHT")
+    local rows, caps, order = {}, {}, {}
+    for _, g in ipairs(n.nav) do
+        if g[1] then
+            local cap = self:Text(side, 11, C.accent); cap:SetText(tostring(g[1]):upper())
+            caps[#caps + 1] = { fs = cap, g = g }
+        end
+        for _, it in ipairs(g[2]) do
+            local key = it[1]
+            order[#order + 1] = key
+            local b = CreateFrame("Button", nil, side)
+            b:SetHeight(24)
+            b.bg = self:Fill(b, C.control, "BACKGROUND", -4); b.bg:SetAllPoints(); b.bg:Hide()
+            b.mark = self:Fill(b, C.accent, "ARTWORK"); b.mark:SetWidth(2); b.mark:SetPoint("TOPLEFT"); b.mark:SetPoint("BOTTOMLEFT"); b.mark:Hide()
+            b.label = self:Text(b, 13, C.dim); b.label:SetPoint("LEFT", 20, 0); b.label:SetPoint("RIGHT", -6, 0); b.label:SetWordWrap(false)
+            b.label:SetText(it[2])
+            b:SetScript("OnEnter", function(s) if st.get() ~= key then s.label:SetTextColor(unpack(C.text)) end end)
+            b:SetScript("OnLeave", function(s) if st.get() ~= key then s.label:SetTextColor(unpack(C.dim)) end end)
+            b:SetScript("OnClick", function() select(key) end)
+            rows[#rows + 1] = { b = b, g = g, key = key, label = it[2] }
+            -- the page: a scroll frame (mouse wheel, slim bar) whose content is pages[key]
+            local sf = CreateFrame("ScrollFrame", nil, frame)
+            sf:SetPoint("TOPLEFT", NAVW, top - 38); sf:SetPoint("BOTTOMRIGHT", 0, BOT + 2)
+            local content = CreateFrame("Frame", nil, sf)
+            content:SetSize(n.pageW, 10)
+            sf:SetScrollChild(content)
+            local bar = self:Fill(sf, C.accent, "OVERLAY", 2); bar:SetWidth(3); bar:Hide()
+            local function clamp(v) return math.max(0, math.min(v, math.max(0, (content:GetHeight() or 0) - (sf:GetHeight() or 0)))) end
+            local function paintBar()
+                local ch, vh = content:GetHeight() or 0, sf:GetHeight() or 0
+                if ch <= vh + 1 then bar:Hide(); return end
+                local h = math.max(20, vh * vh / ch)
+                bar:SetHeight(h); bar:ClearAllPoints()
+                bar:SetPoint("TOPRIGHT", sf, "TOPRIGHT", -3, -(vh - h) * (sf:GetVerticalScroll() or 0) / (ch - vh))
+                bar:Show()
+            end
+            sf:EnableMouseWheel(true)
+            sf:SetScript("OnMouseWheel", function(f, d)
+                if lib.openList then lib.openList:Hide(); lib.openList = nil end
+                f:SetVerticalScroll(clamp((f:GetVerticalScroll() or 0) - d * 40)); paintBar()
+            end)
+            sf:SetScript("OnSizeChanged", function(f, w) content:SetWidth(w); f:SetVerticalScroll(clamp(f:GetVerticalScroll() or 0)); paintBar() end)
+            content:SetScript("OnSizeChanged", paintBar)
+            content.scroll, content.navKey = sf, key
+            content.navGroup, content.navLabel = g[1], it[2]
+            pages[key] = content
+        end
+    end
+    st.first = order[1]
+    -- the path above the page: [card ›] group › page
+    local crumb = self:Text(frame, 12, C.muted); crumb:SetPoint("TOPLEFT", frame, "TOPLEFT", NAVW + 22, top - 14); crumb:SetWordWrap(false)
+    local cl = self:Fill(frame, { 1, 1, 1, 0.06 }, "BORDER"); cl:SetHeight(1)
+    cl:SetPoint("TOPLEFT", frame, "TOPLEFT", NAVW + 22, top - 32); cl:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -22, top - 32)
+    local function shown(key) return not (n.shown and not n.shown(key)) end
+    self:OnRefresh(function()
+        if not st.get() then st.set(order[1]) end
+        if not shown(st.get()) then for _, k in ipairs(order) do if shown(k) then st.set(k); break end end end
+        local active = st.get()
+        local y, lastG = -8, nil
+        for _, c in ipairs(caps) do c.fs:Hide() end
+        for _, r in ipairs(rows) do
+            local vis = shown(r.key)
+            r.b:SetShown(vis)
+            if vis then
+                if r.g ~= lastG then
+                    if lastG then y = y - 8 end
+                    for _, c in ipairs(caps) do if c.g == r.g then c.fs:ClearAllPoints(); c.fs:SetPoint("TOPLEFT", side, "TOPLEFT", 14, y - 4); c.fs:Show(); y = y - 22 end end
+                    lastG = r.g
+                end
+                r.b:ClearAllPoints(); r.b:SetPoint("TOPLEFT", side, "TOPLEFT", 0, y); r.b:SetPoint("TOPRIGHT", side, "TOPRIGHT", -1, y)
+                y = y - 24
+                local on = (r.key == active)
+                r.b.bg:SetShown(on); r.b.mark:SetShown(on)
+                r.b.label:SetTextColor(unpack(on and C.text or C.dim))
+            end
+            pages[r.key].scroll:SetShown(vis and r.key == active)
+            if r.key == active then
+                local pre = n.crumb and n.crumb()
+                local parts = {}
+                if pre and pre ~= "" then parts[#parts + 1] = "|cffff8a3d" .. pre .. "|r" end
+                if r.g[1] then parts[#parts + 1] = r.g[1] end
+                parts[#parts + 1] = "|cffedeff3" .. r.label .. "|r"
+                crumb:SetText(table.concat(parts, "   ›   "))
+            end
+        end
+    end)
+    return side
+end
+
+-- ------------------------------------------------------------ page builder (6)
+-- local P = kit:Column(page)     rows stack by themselves, every control starts at the same x and ends at the
+-- right edge (they stretch with the window); P:Section("Title") starts a group. Methods return their control.
+local Col = {}
+Col.__index = Col
+function Kit:Column(page, o)
+    o = o or {}
+    local c = setmetatable({ kit = self, p = page, y = o.y or -10, L = o.left or 22, R = o.right or 22, first = true }, Col)
+    c.LWID = o.labelW or 210
+    return c
+end
+function Col:Grow() self.p:SetHeight(-self.y + 16) end
+function Col:Space(n) self.y = self.y - (n or 10); self:Grow() end
+function Col:Section(title)
+    local k = self.kit
+    if not self.first then self.y = self.y - 16 end
+    self.first = false
+    local cap = k:Text(self.p, 11, C.accent); cap:SetPoint("TOPLEFT", self.L, self.y); cap:SetText(tostring(title or ""):upper())
+    local ln = k:Fill(self.p, { 1, 1, 1, 0.07 }, "BORDER"); ln:SetHeight(1)
+    ln:SetPoint("TOPLEFT", self.L, self.y - 16); ln:SetPoint("TOPRIGHT", -self.R, self.y - 16)
+    self.y = self.y - 24
+    self:Grow()
+    return cap
+end
+-- the label of a row, cut to the label column (whole text in a tooltip)
+function Col:RowLabel(text, w)
+    local k = self.kit
+    self.first = false
+    local fs = k:Text(self.p, 13, C.text); fs:SetPoint("TOPLEFT", self.L, self.y - 9); fs:SetText(text or "")
+    k:FitLabel(fs, w or (self.LWID - 14))
+    return fs
+end
+local ROWH = 32
+function Col:Switch(text, get, set)
+    local k = self.kit
+    local fs = k:Text(self.p, 13, C.text); fs:SetPoint("TOPLEFT", self.L, self.y - 9); fs:SetPoint("RIGHT", self.p, "RIGHT", -(self.R + 46), 0)
+    fs:SetText(text or ""); fs:SetWordWrap(false)
+    self.first = false
+    local sw = k:Switch(self.p, get, set)
+    sw:SetPoint("TOPRIGHT", self.p, "TOPRIGHT", -self.R, self.y - 7)
+    sw.labelFS = fs
+    self.y = self.y - ROWH; self:Grow()
+    return sw
+end
+-- o = { lo, hi, step, min, max } as SliderRow
+function Col:Slider(text, get, set, o)
+    local k = self.kit
+    k.noFlow = true
+    local s, box, lbl = k:SliderRow(self.p, text, self.L, self.y, 400, get, set, o)
+    k.noFlow = nil
+    lbl:ClearAllPoints(); lbl:SetPoint("TOPLEFT", self.L, self.y - 9); k:FitLabel(lbl, self.LWID - 14)
+    box:SetWidth(56)
+    box:ClearAllPoints(); box:SetPoint("TOPRIGHT", self.p, "TOPRIGHT", -self.R, self.y - 4)
+    s:ClearAllPoints(); s:SetPoint("TOPLEFT", self.p, "TOPLEFT", self.L + self.LWID, self.y - 7); s:SetPoint("RIGHT", box, "LEFT", -12, 0)
+    self.first = false
+    self.y = self.y - ROWH; self:Grow()
+    return s, box
+end
+-- stretch a control from the control column to the right edge
+function Col:Place(f, h)
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", self.p, "TOPLEFT", self.L + self.LWID, self.y - (ROWH - (h or 26)) / 2)
+    f:SetPoint("RIGHT", self.p, "RIGHT", -self.R, 0)
+end
+-- items = { { value, "Label" }, ... }
+function Col:Choice(text, items, get, set)
+    local k = self.kit
+    if text then self:RowLabel(text) end
+    k.noFlow = true
+    local f = k:Segmented(self.p, items, 0, 0, 300, get, set, 26)
+    k.noFlow = nil
+    self:Place(f, 26)
+    if not text then f:SetPoint("TOPLEFT", self.p, "TOPLEFT", self.L, self.y - 3) end
+    self.first = false
+    self.y = self.y - ROWH; self:Grow()
+    return f
+end
+-- getItems: { { key=, label= [, font=, texture=, color=] }, ... } or a function
+function Col:Dropdown(text, getItems, get, set, kind)
+    local k = self.kit
+    self:RowLabel(text)
+    k.noFlow = true
+    local b
+    if kind == "font" then b = k:FontDropdown(self.p, nil, 0, 0, 300, get, set, 0)
+    elseif kind == "outline" then b = k:OutlineDropdown(self.p, nil, 0, 0, 300, get, set, 0)
+    elseif kind == "texture" then b = k:TextureDropdown(self.p, nil, 0, 0, 300, get, set, 0)
+    else b = k:Dropdown(self.p, nil, 0, 0, 300, getItems, get, set, 0) end
+    k.noFlow = nil
+    self:Place(b, 26)
+    -- the open list takes the button's width each time it opens (Dropdown sets it from b:GetWidth())
+    self.y = self.y - ROWH; self:Grow()
+    return b
+end
+function Col:Font(text, get, set) return self:Dropdown(text, nil, get, set, "font") end
+function Col:Outline(text, get, set) return self:Dropdown(text, nil, get, set, "outline") end
+function Col:Texture(text, get, set) return self:Dropdown(text, nil, get, set, "texture") end
+-- a text box; set(text) on Enter / focus loss. o.numeric: a number box (set gets the number). o.width: narrower box
+function Col:Input(text, get, set, o)
+    o = o or {}
+    local k = self.kit
+    self:RowLabel(text)
+    local eb = k:InputBox(self.p, 200, 24)
+    self:Place(eb, 24)
+    if o.width then eb:ClearAllPoints(); eb:SetPoint("TOPLEFT", self.p, "TOPLEFT", self.L + self.LWID, self.y - 4); eb:SetWidth(o.width) end
+    if o.numeric then eb:SetJustifyH("CENTER") end
+    local function commit(b)
+        local t = b:GetText() or ""
+        if o.numeric then local v = lib.num(t); if v ~= nil or t == "" then set(v) end else set(t) end   -- empty = nil
+    end
+    eb:SetScript("OnEnterPressed", function(b) commit(b); b.cancel = true; b:ClearFocus(); k:Refresh() end)
+    eb:SetScript("OnEscapePressed", function(b) b.cancel = true; b:ClearFocus(); k:Refresh() end)
+    eb:HookScript("OnEditFocusGained", function(b) b.cancel = nil end)
+    eb:HookScript("OnEditFocusLost", function(b) if b.cancel then b.cancel = nil; return end; commit(b); k:Refresh() end)
+    k:OnRefresh(function() if not eb:HasFocus() then local v = get(); eb:SetText(v == nil and "" or (o.numeric and lib.fmtNum(v) or tostring(v))) end end)
+    self.y = self.y - ROWH; self:Grow()
+    return eb
+end
+-- a grey note under the controls of the rows above (full = from the left edge)
+function Col:Hint(text, full)
+    local k = self.kit
+    local x = full and self.L or (self.L + self.LWID)
+    local fs = k:Text(self.p, 11, C.muted)
+    fs:SetPoint("TOPLEFT", x, self.y + 2)
+    local w = (self.p:GetWidth() or (k.W - k.NAVW)) - x - self.R
+    fs:SetWidth(math.max(120, w))
+    fs:SetPoint("RIGHT", self.p, "RIGHT", -self.R, 0)
+    fs:SetText(text or "")
+    local h = fs:GetStringHeight() or 14
+    self.y = self.y - math.max(14, h) - 10; self:Grow()
+    return fs
+end
+-- a line of buttons: { { "Label", onClick, primary, width }, ... } from the control column (o.left: from the left edge)
+function Col:Buttons(list, fromLeft)
+    local k = self.kit
+    local x = fromLeft and self.L or (self.L + self.LWID)
+    local out = {}
+    for i, it in ipairs(list) do
+        local b = k:Button(self.p, it[1], it[4] or 120, it[3], it[2])
+        b:SetPoint("TOPLEFT", self.p, "TOPLEFT", x, self.y - 2)
+        x = x + (it[4] or 120) + 8
+        out[i] = b
+    end
+    self.first = false
+    self.y = self.y - 36; self:Grow()
+    return unpack(out)
+end
+-- anything else: fn(parent, x, y, width) at the current row; h = height it takes
+function Col:Custom(h, fn, full)
+    local x = full and self.L or (self.L + self.LWID)
+    local w = (self.p:GetWidth() or (self.kit.W - self.kit.NAVW)) - x - self.R
+    local r = fn(self.p, x, self.y, w)
+    self.first = false
+    self.y = self.y - h; self:Grow()
+    return r
+end
+
+-- colour swatch: click = the game's colour picker. get() -> { r, g, b [, a] }, set({ r, g, b [, a] })
+function lib.OpenColorPicker(r, g, b, a, onChange)
+    local cp = ColorPickerFrame
+    if not cp then return end
+    local hasA = a ~= nil
+    local function cur()
+        local nr, ng, nb = cp:GetColorRGB()
+        local na = hasA and (cp.GetColorAlpha and cp:GetColorAlpha() or (OpacitySliderFrame and (1 - OpacitySliderFrame:GetValue()))) or nil
+        return nr, ng, nb, na
+    end
+    local function apply() onChange(cur()) end
+    local function cancel(prev)
+        if type(prev) == "table" then onChange(prev.r or prev[1], prev.g or prev[2], prev.b or prev[3], hasA and (prev.a or prev.opacity or prev[4]) or nil)
+        else onChange(r, g, b, a) end
+    end
+    if cp.SetupColorPickerAndShow then
+        cp:SetupColorPickerAndShow({ r = r, g = g, b = b, opacity = a, hasOpacity = hasA, swatchFunc = apply, opacityFunc = apply, cancelFunc = cancel })
+    else
+        cp.func, cp.opacityFunc, cp.cancelFunc, cp.hasOpacity, cp.previousValues = apply, apply, cancel, hasA, { r, g, b, a }
+        cp.opacity = hasA and (1 - a) or nil
+        cp:SetColorRGB(r, g, b)
+        cp:Hide(); cp:Show()
+    end
+    cp:SetFrameStrata("FULLSCREEN_DIALOG")
+end
+function Col:Color(text, get, set, withAlpha)
+    local k = self.kit
+    self:RowLabel(text)
+    local b = CreateFrame("Button", nil, self.p)
+    b:SetSize(56, 22)
+    b:SetPoint("TOPLEFT", self.p, "TOPLEFT", self.L + self.LWID, self.y - 5)
+    local edge = k:Fill(b, { 0, 0, 0, 1 }, "BACKGROUND"); edge:SetAllPoints()
+    local sw = b:CreateTexture(nil, "ARTWORK"); sw:SetTexture(WHITE); sw:SetPoint("TOPLEFT", 1, -1); sw:SetPoint("BOTTOMRIGHT", -1, 1)
+    k:Border(b, 0.14)
+    local function cur() local c = get() or { 1, 1, 1, 1 }; return c[1] or c.r or 1, c[2] or c.g or 1, c[3] or c.b or 1, c[4] or c.a end
+    b:SetScript("OnClick", function()
+        local r, g, bb, a = cur()
+        lib.OpenColorPicker(r, g, bb, withAlpha and (a or 1) or nil, function(nr, ng, nb, na)
+            set(withAlpha and { nr, ng, nb, na or 1 } or { nr, ng, nb }); sw:SetVertexColor(nr, ng, nb)
+        end)
+    end)
+    b:SetScript("OnEnter", function() k:BorderColor(b, C.accent[1], C.accent[2], C.accent[3], 0.9) end)
+    b:SetScript("OnLeave", function() k:BorderColor(b, 1, 1, 1, 0.14) end)
+    k:OnRefresh(function() local r, g, bb = cur(); sw:SetVertexColor(r, g, bb) end)
+    self.y = self.y - ROWH; self:Grow()
+    return b
+end
+
+-- a row with a label and buttons in the control column: { { "Label", onClick, primary, width }, ... }
+function Col:ButtonRow(text, list)
+    self:RowLabel(text)
+    local y0 = self.y
+    local r = { self:Buttons(list) }
+    self.y = y0 - ROWH; self:Grow()
+    return unpack(r)
+end
+-- a status line in the control column (refreshed by fn() -> text)
+function Col:Status(text, fn)
+    local k = self.kit
+    if text then self:RowLabel(text) end
+    local fs = k:Text(self.p, 12, C.dim)
+    fs:SetPoint("TOPLEFT", self.L + (text and self.LWID or 0), self.y - 9); fs:SetPoint("RIGHT", self.p, "RIGHT", -self.R, 0)
+    fs:SetWordWrap(false)
+    k:OnRefresh(function() fs:SetText(fn() or "") end)
+    self.y = self.y - ROWH + 4; self:Grow()
+    return fs
+end
+
+-- The Profiles page every Free addon has (LibFreeProfiles-1.0 manager): o = { mgr = function() return manager end,
+-- title = "Free Chat", switched = function() end, hint = "..." }
+function Kit:ProfilesPage(page, o)
+    local kit, P = self, self:Column(page)
+    local PM = o.mgr
+    local function items(exceptCurrent)
+        local out, mgr = {}, PM()
+        if not mgr then return out end
+        for _, name in ipairs(mgr:List()) do
+            if not (exceptCurrent and name == mgr:Current()) then
+                local n = mgr.Users and mgr:Users(name) or 0
+                out[#out + 1] = { key = name, label = name .. (n > 0 and ("  (" .. n .. " char.)") or "") }
+            end
+        end
+        return out
+    end
+    local function Switched() if o.switched then o.switched() end; kit:Refresh() end
+    P:Section("Profile")
+    P:Dropdown("This character", function() return items(false) end,
+        function() return PM() and PM():Current() end, function(v) if PM() then PM():Set(v); Switched() end end)
+    P:Dropdown("Copy settings", function() return items(true) end,
+        function() return "from another profile..." end, function(v) if PM() then PM():CopyFrom(v); Switched() end end)
+    P:Dropdown("Delete", function() return items(true) end,
+        function() return "choose a profile..." end, function(v) if PM() then PM():Delete(v); kit:Refresh() end end)
+    local bReset
+    bReset = P:ButtonRow("Reset", { { "Reset to defaults", function()
+        local now = GetTime()
+        if bReset.armed and now - bReset.armed < 4 then
+            bReset.armed = nil; bReset.label:SetText("Reset to defaults")
+            if PM() then PM():Reset(); Switched() end
+        else bReset.armed = now; bReset.label:SetText("Click again") end
+    end, false, 150 } })
+    P:Hint("Reset: click twice within 4 seconds.")
+    local LFP = LibStub("LibFreeProfiles-1.0", true)
+    P:Section("Share")
+    P:ButtonRow("Export / import", {
+        { "Export profile", function() if LFP and PM() then LFP:ShowExport("Export " .. (o.title or "") .. " profile: " .. PM():Current(), PM():Export()) end end, false, 140 },
+        { "Import profile", function()
+            if LFP and PM() then
+                LFP:ShowImport("Import a " .. (o.title or "") .. " profile", "Imported", function(text, name)
+                    local ok, res = PM():Import(text, name)
+                    if ok then Switched() end
+                    return ok, res
+                end)
+            end
+        end, false, 140 } })
+    if o.hint then P:Hint(o.hint) end
+    return P
 end
 
 -- ------------------------------------------------------------ Free Hub

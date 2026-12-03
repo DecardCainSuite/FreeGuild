@@ -731,24 +731,29 @@ local function Build()
     end)
 
     -- =============================== Rules
-    p = pages.rules
-    kit:Caption(p, "Rules (first match wins)", LX, 0)
+    -- 1.5: the Rules tab has a side list (LibFreeUI 6): the rules and their editor, protected ranks, options.
+    -- Was two columns with a compact editor (two fields per line).
+    local rsub = kit:SubNav(pages.rules, {
+        { "Rules", { { "list", "Rules" }, { "protect", "Protected ranks" }, { "options", "Options and queue" } } },
+    })
+    p = rsub.pages.list
     local SLOTS = 8
-    local RYH = 24
-    local function rules() local g = ns.GuildDB(); return g and g.rules or {} end
+    local RYH = 26
     local function cur() local g = ns.GuildDB(); return g and g.rules[selRule] end
-    local rowFS = {}
+    local c = kit:Column(p)
+    c:Section("Rules (first match wins)")
     for i = 1, SLOTS do
-        local holder = CreateFrame("Frame", nil, p)
-        holder:SetSize(COLW, RYH - 2)
-        holder:SetPoint("TOPLEFT", LX, -22 - (i - 1) * RYH)
-        kit:Flow(holder, "TOPLEFT", LX, -22 - (i - 1) * RYH, COLW)
         local function rule() local g = ns.GuildDB(); return g and g.rules[i] end
+        local holder = c:Custom(RYH, function(par, x, y, w)
+            local h = CreateFrame("Frame", nil, par)
+            h:SetPoint("TOPLEFT", par, "TOPLEFT", x, y); h:SetPoint("RIGHT", par, "RIGHT", -c.R, 0); h:SetHeight(RYH - 2)
+            return h
+        end, true)
         local hl = kit:Fill(holder, { C.accent[1], C.accent[2], C.accent[3], 0.14 }); hl:SetAllPoints()
         local sw = kit:Switch(holder, function() local r = rule(); return r and r.on end, function(v) local r = rule(); if r then r.on = v; kit:Refresh() end end)
-        sw:SetPoint("LEFT", 2, 0)
+        sw:SetPoint("LEFT", 4, 0)
         local pick = CreateFrame("Button", nil, holder)
-        pick:SetPoint("LEFT", sw, "RIGHT", 8, 0); pick:SetPoint("RIGHT", -28, 0); pick:SetHeight(RYH - 2)
+        pick:SetPoint("LEFT", sw, "RIGHT", 10, 0); pick:SetPoint("RIGHT", -28, 0); pick:SetHeight(RYH - 2)
         local txt = kit:Text(pick, 12, C.text); txt:SetPoint("LEFT"); txt:SetPoint("RIGHT"); txt:SetWordWrap(false); txt:SetJustifyH("LEFT")
         pick:SetScript("OnClick", function() selRule = i; kit:Refresh() end)
         local del = CreateFrame("Button", nil, holder); del:SetSize(22, 22); del:SetPoint("RIGHT", 0, 0)
@@ -773,126 +778,81 @@ local function Build()
             end
         end)
     end
-    local bAdd = kit:Button(p, "+ Add a rule", 130, false, function()
+    local bAdd = c:Buttons({ { "+ Add a rule", function()
         local g = ns.GuildDB(); if not g or #g.rules >= SLOTS then return end
         g.rules[#g.rules + 1] = { on = true }
         selRule = #g.rules
         kit:Refresh()
-    end)
-    bAdd:SetPoint("TOPLEFT", LX, -22 - SLOTS * RYH - 4)
-    kit:Flow(bAdd, "TOPLEFT", LX, -22 - SLOTS * RYH - 4)
+    end, false, 130 } }, true)
     kit:OnRefresh(function() local g = ns.GuildDB(); bAdd:SetShown(g and #g.rules < SLOTS or false) end)
 
-    -- editor of the selected rule
-    local EY = -22 - SLOTS * RYH - 44
-    local edCap = kit:Caption(p, "Edit rule", LX, EY)
-    local ed = {}      -- every editor widget, to show/hide
-    local function lbl(text, x, y)
-        local t = kit:Text(p, 12, C.dim); t:SetPoint("TOPLEFT", LX + x, y - 6); t:SetText(text)
-        kit:Flow(t, "TOPLEFT", LX + x, y - 6)
-        ed[#ed + 1] = t
-        return t
-    end
-    local function numBox(x, y, field, w)
-        local b = kit:InputBox(p, w or 44); b:SetPoint("TOPLEFT", LX + x, y); b:SetJustifyH("CENTER"); b:SetNumeric(true)
-        kit:Flow(b, "TOPLEFT", LX + x, y)
-        local function commit() local r = cur(); if r then r[field] = tonumber(b:GetText()); kit:Refresh() end end
-        b:SetScript("OnEnterPressed", function(s) s:ClearFocus(); commit() end)
-        b:HookScript("OnEditFocusLost", commit)
-        kit:OnRefresh(function() local r = cur(); if r and not b:HasFocus() then b:SetText(r[field] or "") end end)
-        ed[#ed + 1] = b
-        return b
-    end
-    local function textBox(x, y, field, w)
-        local b = kit:InputBox(p, w); b:SetPoint("TOPLEFT", LX + x, y)
-        kit:Flow(b, "TOPLEFT", LX + x, y)
-        b:SetMaxLetters(60)
-        local function commit() local r = cur(); if r then local t = b:GetText() or ""; r[field] = t ~= "" and t or nil; kit:Refresh() end end
-        b:SetScript("OnEnterPressed", function(s) s:ClearFocus(); commit() end)
-        b:HookScript("OnEditFocusLost", commit)
-        kit:OnRefresh(function() local r = cur(); if r and not b:HasFocus() then b:SetText(r[field] or "") end end)
-        ed[#ed + 1] = b
-        return b
-    end
-    local function fixedDD(x, y, w, items, get, set)
-        local d = kit:Dropdown(p, nil, LX + x, y, w, items, get, set, 0)
-        kit.flow[#kit.flow] = nil
-        d:ClearAllPoints(); d:SetPoint("TOPLEFT", LX + x, y)
-        ed[#ed + 1] = d
-        return d
-    end
-    local y1 = EY - 22
-    lbl("Give rank", 0, y1)
-    local dd = fixedDD(96, y1, COLW - 96, AssignableRanks,
-        function() local r = cur(); return r and r.rank end, function(v) local r = cur(); if r then r.rank = v; kit:Refresh() end end)
+    -- editor of the selected rule: one condition per row, in a frame hidden while there is no rule
+    local edf = CreateFrame("Frame", nil, p)
+    edf:SetPoint("TOPLEFT", p, "TOPLEFT", 0, c.y); edf:SetPoint("RIGHT", p, "RIGHT", 0, 0)
+    local e = kit:Column(edf, { y = -6 })
+    local edCap = e:Section("Edit rule")
+    local function fld(field) return function() local r = cur(); return r and r[field] end end
+    local function setNum(field) return function(v) local r = cur(); if r then r[field] = tonumber(v); kit:Refresh() end end end
+    local function setTxt(field) return function(t) local r = cur(); if r then r[field] = (t and t ~= "") and t or nil; kit:Refresh() end end end
+    local dd = e:Dropdown("Give rank", AssignableRanks, function() local r = cur(); return r and r.rank end,
+        function(v) local r = cur(); if r then r.rank = v; kit:Refresh() end end)
     dd.placeholder = "choose a rank..."
-    local y2 = y1 - 30
-    lbl("Level", 0, y2); numBox(96, y2, "min"); lbl("to", 146, y2); numBox(166, y2, "max")
-    lbl("Class", 224, y2)
-    fixedDD(262, y2, COLW - 262, ClassItems,
-        function() local r = cur(); return (r and type(r.class) == "string") and r.class or "ANY" end,
+    e:Section("Conditions")
+    e:Input("Level from", fld("min"), setNum("min"), { numeric = true, width = 70 })
+    e:Input("Level to", fld("max"), setNum("max"), { numeric = true, width = 70 })
+    e:Dropdown("Class", ClassItems, function() local r = cur(); return (r and type(r.class) == "string") and r.class or "ANY" end,
         function(v) local r = cur(); if r then r.class = (v ~= "ANY") and v or nil; kit:Refresh() end end)
-    local y3 = y2 - 30
-    lbl("Member days", 0, y3); numBox(96, y3, "sinceMin"); lbl("to", 146, y3); numBox(166, y3, "sinceMax")
-    lbl("Offline over", 224, y3); numBox(300, y3, "offDays"); lbl("days", 350, y3)
-    local y4 = y3 - 30
-    lbl("Now has rank", 0, y4)
-    fixedDD(96, y4, COLW - 96, function() return AllRanks(false, "Any rank") end,
-        function() local r = cur(); return r and r.fromRank or -1 end,
+    e:Dropdown("Now has rank", function() return AllRanks(false, "Any rank") end, function() local r = cur(); return r and r.fromRank or -1 end,
         function(v) local r = cur(); if r then r.fromRank = (v >= 0) and v or nil; kit:Refresh() end end)
-    local y5 = y4 - 30
-    lbl("Note has", 0, y5); textBox(96, y5, "note", 110)
-    lbl("Officer note", 216, y5); textBox(292, y5, "onote", COLW - 292)
-    local rh = kit:Hint(p, "", LX, y5 - 34, COLW)
+    e:Input("Member days from", fld("sinceMin"), setNum("sinceMin"), { numeric = true, width = 70 })
+    e:Input("Member days to", fld("sinceMax"), setNum("sinceMax"), { numeric = true, width = 70 })
+    e:Input("Offline over (days)", fld("offDays"), setNum("offDays"), { numeric = true, width = 70 })
+    e:Input("Note has", fld("note"), setTxt("note"))
+    e:Input("Officer note has", fld("onote"), setTxt("onote"))
+    local rh = e:Hint("", true)
     kit:OnRefresh(function()
         local has = cur() and true or false
         edCap:SetText(has and ("EDIT RULE " .. selRule) or "EDIT RULE")
-        for _, w in ipairs(ed) do w:SetShown(has) end
+        edf:SetShown(has)
         local g = ns.GuildDB()
         local since = g and g.trackingSince and date and date("%d/%m/%Y", g.trackingSince) or "?"
-        rh:SetText((has and "Empty field = no condition; every filled field must match. " or "Add a rule to start. ") ..
-            "Member days count from the first time Free Guild saw the member (the game gives no join date; everybody already in the guild counts from " .. since .. "). Rules only give ranks below yours and skip protected ranks.")
+        rh:SetText("Empty field = no condition; every filled field must match. Member days count from the first time Free Guild saw the member (the game gives no join date; everybody already in the guild counts from " .. since .. "). Rules only give ranks below yours and skip protected ranks.")
+        p:SetHeight(-c.y + (has and (edf:GetHeight() or 0) or 0) + 16)
     end)
 
-    kit:Caption(p, "Never change these ranks", RX, 0)
-    local rankSw = {}
+    p = rsub.pages.protect
+    c = kit:Column(p)
+    c:Section("Never change these ranks")
     for r = 0, 9 do
-        local s = kit:SwitchRow(p, "", RX, -22 - r * 26, COLW,
-            function() local g = ns.GuildDB(); return g and g.protected[r] end,
+        local s = c:Switch("", function() local g = ns.GuildDB(); return g and g.protected[r] end,
             function(v) local g = ns.GuildDB(); if g then g.protected[r] = v or nil; kit:Refresh() end end)
-        rankSw[r] = s
         kit:OnRefresh(function()
             local exists = r < ns.NumRanks()
             s:SetShown(exists); s.labelFS:SetShown(exists)
             if exists then s.labelFS:SetText((r + 1) .. ". " .. ns.RankName(r) .. ((ns.MyRank() and r <= ns.MyRank()) and "  |cff777777(yours or above)|r" or "")) end
         end)
     end
-    local oy = -22 - 10 * 26 - 14
-    kit:Caption(p, "Options", RX, oy)
-    kit:SwitchRow(p, "Rules may also demote", RX, oy - 22, COLW,
-        function() local g = ns.GuildDB(); return g and g.allowDemote end, function(v) local g = ns.GuildDB(); if g then g.allowDemote = v; kit:Refresh() end end)
-    kit:SwitchRow(p, "Remind me at login", RX, oy - 22 - 30, COLW,
-        function() local g = ns.GuildDB(); return g and g.remind end, function(v) local g = ns.GuildDB(); if g then g.remind = v end end)
-    local planT = kit:Text(p, 13, C.text); planT:SetPoint("TOPLEFT", RX, oy - 22 - 72)
-    kit:Flow(planT, "TOPLEFT", RX, oy - 22 - 72)
-    local bPlan = kit:Button(p, "Queue these changes", 170, true, function()
+
+    p = rsub.pages.options
+    c = kit:Column(p)
+    c:Section("Options")
+    c:Switch("Rules may also demote", function() local g = ns.GuildDB(); return g and g.allowDemote end, function(v) local g = ns.GuildDB(); if g then g.allowDemote = v; kit:Refresh() end end)
+    c:Switch("Remind me at login", function() local g = ns.GuildDB(); return g and g.remind end, function(v) local g = ns.GuildDB(); if g then g.remind = v end end)
+    c:Section("Apply the rules")
+    c:Status("Now", function()
+        local n = #ns.PlanRules()
+        return n == 0 and "Nobody needs a new rank." or (n .. " member(s) would get a new rank.")
+    end)
+    local bPlan = c:ButtonRow("Queue", { { "Queue these changes", function()
         local plan = ns.PlanRules()
-        for _, c in ipairs(plan) do ns.QueueChange(c.m, c.to, c.why) end
+        for _, ch in ipairs(plan) do ns.QueueChange(ch.m, ch.to, ch.why) end
         ns.Print(#plan .. " change(s) queued. Press \"Apply next\" for each one (or the key bound to it).")
         kit.activeTab = "queue"
         kit:Refresh()
-    end)
-    bPlan:SetPoint("TOPLEFT", RX, oy - 22 - 98)
-    kit:Flow(bPlan, "TOPLEFT", RX, oy - 22 - 98)
-    local bExp = kit:Button(p, "Export", 80, false, function() ns.ExportRules() end)
-    bExp:SetPoint("LEFT", bPlan, "RIGHT", 8, 0)
-    local bImp = kit:Button(p, "Import", 80, false, function() ns.ImportRules() end)
-    bImp:SetPoint("LEFT", bExp, "RIGHT", 6, 0)
-    kit:OnRefresh(function()
-        local n = #ns.PlanRules()
-        planT:SetText(n == 0 and "Nobody needs a new rank." or (n .. " member(s) would get a new rank."))
-        bPlan:SetEnabled(n > 0)
-    end)
+    end, true, 180 } })
+    kit:OnRefresh(function() bPlan:SetEnabled(#ns.PlanRules() > 0) end)
+    c:Section("Share")
+    c:ButtonRow("Rules", { { "Export", function() ns.ExportRules() end, false, 90 }, { "Import", function() ns.ImportRules() end, false, 90 } })
 
     -- =============================== Queue & log
     p = pages.queue
