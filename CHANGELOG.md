@@ -1,3 +1,7 @@
+## Free Guild 1.4.4
+
+- Profiles: a character whose realm the game never gives (seen on this server) keeps its own profile.
+
 ## Free Guild 1.4.3
 
 - Add a side tab to the Guild & Communities window that opens Free Guild.
