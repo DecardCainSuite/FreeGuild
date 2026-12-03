@@ -2,6 +2,11 @@
 
 Newest first. Each release's notes come from `CHANGELOG.md` at the time it was published.
 
+## Free Guild 1.4.4
+
+- **Rules tab**: a side list (rules and their editor, protected ranks, options and queue); the rule editor has one condition per row.
+- Profiles: a character whose realm the game never gives (seen on this server) keeps its own profile.
+
 ## Free Guild 1.4.3
 
 - Add a side tab to the Guild & Communities window that opens Free Guild.
