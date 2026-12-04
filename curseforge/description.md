@@ -50,6 +50,11 @@ Rank management for guild masters and officers on WoW Forever.
 - **Invite roster** invites the main roster members who are online (Shift-click: the bench too).
 - **Take attendance** records who is in your group: present, absent, excused or bench. Attendance % and the last 12 raids for each member.
 
+## Mains and alts
+
+- Each member declares his main from his own Free Guild; officers accept it in one click and it is written in the officer note ("Main: First Last").
+- Members without the addon are linked by hand. The *Families* view shows each main with its alts and their levels.
+
 ## Applying changes
 
 The game only allows **one rank change per click or key press**. Free Guild queues the changes and sends the next one each time you press **Apply next** or its key binding (Key Bindings › AddOns › Free Guild). No need to refresh the roster between clicks; changes that did not go through are queued again.
