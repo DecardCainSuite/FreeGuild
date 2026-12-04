@@ -1,3 +1,8 @@
+## Free Guild 1.5.1
+
+- **Profiles under your full name**: names have a space on this server and the game gave the first name only, so two characters with the same first name (Decard Exe, Decard Cainn) shared their profile. Each character is now known by its full name and takes over the profile it had (its own copy when it was its old personal profile).
+- **Windows in combat**: the options window closes when a fight starts and opens again when it ends (open in a fight, it could not be closed and Escape only emptied it).
+
 ## Free Guild 1.5.0
 
 - **Alts tab** (mains and alts): on each alt, write the name of your main and press Declare; officers who use Free Guild get the declaration and accept it in one click, which writes "Main: First Last" in the officer note (the rest of the note kept when it fits, else saved in the log). Members without the addon are linked by hand (member + main).

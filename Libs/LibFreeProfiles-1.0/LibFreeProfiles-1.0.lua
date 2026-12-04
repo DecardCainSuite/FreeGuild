@@ -5,7 +5,11 @@
      - a profile can be exported as one line of text and imported on another account
      Import never runs code: the text is read by a small parser that only knows tables, strings, numbers and booleans.
 ]]
-local MAJOR, MINOR = "LibFreeProfiles-1.0", 4   -- 3: no key while the realm is still unknown; adopts "Name - " keys
+local MAJOR, MINOR = "LibFreeProfiles-1.0", 5   -- 3: no key while the realm is still unknown; adopts "Name - " keys
+-- 5: the character is known by its FULL name ("Decard Exe": names have a space on this server and UnitName gives
+--    the first name only, so "Decard Exe" and "Decard Cainn" shared one key). A character with no full-name key
+--    takes over the profile of its old first-name key (its own copy when that profile was the old per-character one);
+--    old keys are left as they are (another character with the same first name may still need them).
 -- 4: a realm that stays unknown the whole session (seen on WoW Forever) no longer sends the character to a shared "?"
 --    key: it keeps "Name - " until the realm is known
 local lib = LibStub and LibStub:NewLibrary(MAJOR, MINOR)
@@ -24,15 +28,58 @@ local function deepcopy(v)
 end
 lib.Copy = deepcopy
 
-function lib.CharKey()
-    local name = UnitName and UnitName("player")
+-- the character's full name ("First Last") when the game gives it, else its first name (pure on the API answers)
+function lib.FullName()
+    local first = UnitName and UnitName("player")
+    if not first or first == "" or first == UNKNOWNOBJECT then return nil end
+    local tries = {}
+    if UnitFullName then tries[#tries + 1] = (UnitFullName("player")) end
+    if GetUnitName then tries[#tries + 1] = GetUnitName("player", false) end
+    if UnitPVPName then tries[#tries + 1] = UnitPVPName("player") end
+    for _, n in ipairs(tries) do
+        if type(n) == "string" and n:find(" ") and n:find(first, 1, true) then
+            n = n:gsub("%-.*$", "")                    -- "First Last-Realm"
+            if UnitPVPName and n ~= first then
+                -- a PvP title can come first or last ("Private First Last"): keep from the first name on
+                local i = n:find(first, 1, true)
+                if i and i > 1 then n = n:sub(i) end
+            end
+            return n
+        end
+    end
+    return first
+end
+function lib.FirstName()
+    local n = UnitName and UnitName("player")
+    if not n or n == "" or n == UNKNOWNOBJECT then return nil end
+    return n
+end
+local function Realm()
     local realm = GetRealmName and GetRealmName()
     if (not realm or realm == "") and GetNormalizedRealmName then realm = GetNormalizedRealmName() end
-    if not name or name == "" or name == UNKNOWNOBJECT then return nil end
+    if not realm or realm == "" then return nil end
+    return realm
+end
+function lib.CharKey()
+    local name = lib.FullName()
+    if not name then return nil end
     -- the realm can still be empty while addons load (WoW Forever): no key yet, rather than "Name - "
     -- (Current() asks again each time, so the character gets its key as soon as the realm is known)
-    if not realm or realm == "" then return nil end
+    local realm = Realm()
+    if not realm then return nil end
     return name .. " - " .. realm
+end
+-- pure: the keys this character may have been saved under before version 5, best first
+function lib.OldKeys(full, first, realm)
+    local out = {}
+    local function add(k) for _, x in ipairs(out) do if x == k then return end end; out[#out + 1] = k end
+    if realm then add(full .. " - " .. realm) end
+    add(full .. " - ")
+    if first and first ~= full then
+        if realm then add(first .. " - " .. realm) end
+        add(first .. " - ")
+    end
+    return out
 end
 
 -- ------------------------------------------------------------ serializer
@@ -208,6 +255,33 @@ function lib:New(addonId, store, onSwitch, prepare, defaultName, opts)
     return m
 end
 
+-- 5: a character with no key of its own takes over the profile of a key it was saved under before (first name,
+-- no realm). Returns the profile name, or nil.
+function Manager:Adopt(key)
+    local store = self.store
+    if not key or key == "?" then return nil end
+    local full, first = lib.FullName() or "?", lib.FirstName()
+    for _, oldKey in ipairs(lib.OldKeys(full, first, Realm())) do
+        local old = oldKey ~= key and store.profileKeys[oldKey]
+        if old and store.profiles[old] then
+            local target = old
+            if self.perCharacter and first and first ~= full and old == first then
+                -- the old per-character profile, named after the first name: this character gets its own copy
+                target = full
+                if not store.profiles[target] then store.profiles[target] = deepcopy(store.profiles[old]) end
+            end
+            store.profileKeys[key] = target
+            if oldKey == full .. " - " then store.profileKeys[oldKey] = nil end   -- its own realm-less key
+            if not lib.told then
+                lib.told = true
+                print("|cffff8a3dFree|r: profiles are now kept under your full name (" .. full .. ").")
+            end
+            return target
+        end
+    end
+    return nil
+end
+
 -- Gives the current character a profile of its own when perCharacter is on (idempotent). Returns the profile name.
 -- Does nothing while the character name is still unknown (call again after PLAYER_LOGIN).
 function Manager:EnsureCharacter()
@@ -222,14 +296,8 @@ function Manager:EnsureCharacter()
     end
     local cur = store.profileKeys[key]
     if cur and store.profiles[cur] then return cur end
-    -- version 2 could save this character under "Name - " (empty realm): take that profile over
-    local short = (UnitName and UnitName("player") or "?") .. " - "
-    local old = store.profileKeys[short]
-    if key ~= short and old and store.profiles[old] then
-        store.profileKeys[key] = old
-        store.profileKeys[short] = nil
-        return old
-    end
+    local adopted = self:Adopt(key)
+    if adopted then return adopted end
     if not self.perCharacter then return self:Current() end
     local name = key:match("^(.-) %- ") or key
     if name == "" then name = key end
@@ -254,7 +322,7 @@ end
 function Manager:Key()
     local key = lib.CharKey()
     if key then return key end
-    local name = UnitName and UnitName("player")
+    local name = lib.FullName()
     if not name or name == "" then return "?" end
     local found
     for k in pairs(self.store.profileKeys or {}) do
@@ -266,7 +334,11 @@ function Manager:Key()
     return found or (name .. " - ")
 end
 function Manager:Current()
-    if self.perCharacter then self:EnsureCharacter() end
+    if self.perCharacter then self:EnsureCharacter()
+    else
+        local k = self:Key()
+        if k ~= "?" and self.store.profileKeys and self.store.profileKeys[k] == nil then self:Adopt(k) end
+    end
     local n = self.store.profileKeys[self:Key()]
     if n and self.store.profiles[n] then return n end
     return self.defaultName

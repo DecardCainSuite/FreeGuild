@@ -7,7 +7,7 @@
      local kit = LibStub("LibFreeUI-1.0"):New({ name = "FreeGuildOptions", title = "Free Guild", sub = "Guild ranks",
                                                  icon = path, w = 860, h = 640, addon = "FreeGuild" })
 ]]
-local MAJOR, MINOR = "LibFreeUI-1.0", 6   -- 6: side navigation (o.nav), page builder (kit:Column), aligned label column
+local MAJOR, MINOR = "LibFreeUI-1.0", 7   -- 7: windows closed at the start of a fight, reopened after it; 6: side navigation (o.nav), page builder (kit:Column), aligned label column
 -- 5: SliderRow follows its number box while typing, commits on focus loss
 local lib = LibStub and LibStub:NewLibrary(MAJOR, MINOR)
 if not lib then return end
@@ -547,6 +547,32 @@ end
 -- o.cards  = { { title=, state=function, on=function, onClick=function, selected=function } ... } (optional)
 -- o.tabs   = { { "key", "Label" }, ... }
 -- returns pages[key], footer
+-- 7: a window of the suite open when a fight starts is closed (the game still allows it at that moment, before the
+-- lock), then opened again when the fight ends, as ElvUI does. Open in a fight, some of them could no longer be
+-- closed (protected buttons inside) and Escape only emptied them. Windows inside Free Hub follow the hub.
+-- lib:CombatGuard(frame) for windows not built by this library (Free Hub, Free Unit Frames, Free Bugs...).
+lib.combatWindows = lib.combatWindows or setmetatable({}, { __mode = "k" })
+lib.combatReopen = lib.combatReopen or {}
+function lib:CombatGuard(frame) if frame then lib.combatWindows[frame] = true end end
+function lib:OnCombat(event)
+    if event == "PLAYER_REGEN_DISABLED" then
+        for f in pairs(lib.combatWindows) do
+            if f:IsShown() and f:GetParent() == UIParent then lib.combatReopen[f] = true; pcall(f.Hide, f) end
+        end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        for f in pairs(lib.combatReopen) do
+            lib.combatReopen[f] = nil
+            if f:GetParent() == UIParent then pcall(f.Show, f) end
+        end
+    end
+end
+if not lib.combatWatcher then
+    lib.combatWatcher = CreateFrame("Frame")
+    lib.combatWatcher:RegisterEvent("PLAYER_REGEN_DISABLED")
+    lib.combatWatcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+    lib.combatWatcher:SetScript("OnEvent", function(_, e) lib:OnCombat(e) end)
+end
+
 function Kit:Build()
     local o = self.o
     local kit = self
@@ -562,6 +588,7 @@ function Kit:Build()
     frame:EnableMouse(true)
     if frame.SetDontSavePosition then frame:SetDontSavePosition(true) end
     if o.name then tinsert(UISpecialFrames, o.name) end
+    lib:CombatGuard(frame)
     local shadow = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
     frame.fhShadow = shadow
     if o.shadow then shadow:SetTexture(o.shadow) else shadow:SetTexture(WHITE) end

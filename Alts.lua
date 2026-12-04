@@ -52,8 +52,9 @@ end
 
 -- ------------------------------------------------------------ messages between Free Guilds
 local function MyFull()
-    local n, r = UnitFullName and UnitFullName("player")
-    if not n then n = UnitName and UnitName("player") end
+    local LFP = LibStub and LibStub("LibFreeProfiles-1.0", true)
+    local n = (LFP and LFP.FullName and LFP.FullName()) or (UnitName and UnitName("player"))   -- full name (05/12)
+    local r = GetRealmName and GetRealmName()
     return (r and r ~= "") and (n .. "-" .. r) or n
 end
 local function Store()
