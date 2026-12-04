@@ -898,6 +898,7 @@ local function Build()
     kit:Hint(p, "One rank step per click or key press, sent with the game's /gpromote and /gdemote. Use \"Apply next\" below, or bind a key to \"Apply the next rank change\" (Key Bindings > AddOns > Free Guild).", LX, -412, W - 2 * PAD)
 
     -- =============================== Guild (MOTD, info text, member notes, bank)
+    if pages.alts then ns.BuildAltsPage(kit, pages.alts) end
     p = pages.guild
     -- text box that does not overwrite what you are typing; key = what it shows (changes -> reload text)
     local function Sync(box, value, key)
@@ -1043,7 +1044,7 @@ local function Build()
     end)
 end
 
-kit.o.tabs = { { "roster", "Roster" }, { "stats", "Stats" }, { "raids", "Raids" }, { "rules", "Rules" }, { "guild", "Guild" }, { "queue", "Queue & log" } }
+kit.o.tabs = { { "roster", "Roster" }, { "stats", "Stats" }, { "raids", "Raids" }, { "rules", "Rules" }, { "alts", "Alts" }, { "guild", "Guild" }, { "queue", "Queue & log" } }
 
 local function DoBuild() if not kit.frame then Build() end end
 
