@@ -2,6 +2,14 @@
 
 Newest first. Each release's notes come from `CHANGELOG.md` at the time it was published.
 
+## Free Guild 1.5.2
+
+- **Message of the day**: when the game refuses the change from the addon, the "Set with /gmotd" button now replaces "Set message" at once (it needed a tab change). Same for "Copy for the game" on the guild information.
+- **Member notes**: the Save buttons follow the note boxes when the window is made wider.
+- **Roster**: an **Officer note** column next to the note, shown only when your rank can read officer notes. The Guild tab says notes cannot be saved by addons on WoW Forever (Copy, then paste in the game's guild window).
+- **Member notes on WoW Forever**: notes are saved with the client's current guild function. If the game keeps notes to its own guild window, the button becomes "Copy": the text is selected in a copy box, ready to paste on the member in the game's guild window.
+- **Secure buttons** (Set with /gmotd, Invite next): they now act on the mouse release even with "cast on key down" turned on.
+
 ## Free Guild 1.5.1
 
 - **Profiles under your full name**: names have a space on this server and the game gave the first name only, so two characters with the same first name (Decard Exe, Decard Cainn) shared their profile. Each character is now known by its full name and takes over the profile it had (its own copy when it was its old personal profile).
