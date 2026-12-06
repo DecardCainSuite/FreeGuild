@@ -26,7 +26,7 @@ Rank management for guild masters and officers on WoW Forever.
 
 ## Roster
 
-- Sortable list: name, level, class, rank, last online, note. Search by name, note or class; filter by rank, level range and online.
+- Sortable list: name, level, class, rank, last online, note, and the **officer note** when your rank can read it. Search by name, note or class; filter by rank, level range and online.
 - Select many members (click, Shift-click for a range, "Select shown"), choose a rank, queue the changes.
 - An orange `*` shows members whose rank does not match your rules. The **To change** filter lists only the members your rules would really move, and queues them all in one click.
 - **Invite** sends a group invitation to the selected members who are online (the group becomes a raid when needed).
@@ -62,12 +62,16 @@ The game only allows **one rank change per click or key press**. Free Guild queu
 ## Guild tab
 
 - Message of the day and guild information: read and edit. When the game keeps an edit to its own window, Free Guild uses the game's `/gmotd` command or gives you the text to paste there.
-- Public and officer notes of the selected member.
+- Public and officer notes of the selected member. WoW Forever keeps note changes to its own guild window: **Copy** selects your text, ready to paste on the member there.
 - Last known guild bank money, with the date it was seen.
 
 ## Queue & log
 
 The changes waiting to be sent, and the last 300 actions.
+
+## In the game's guild window
+
+A side tab on the game's Guild & Communities window opens Free Guild in one click.
 
 ## Commands
 
