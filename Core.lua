@@ -440,6 +440,9 @@ function ns.MakeMacroButton(name, parent, getMacro)
     b:SetAttribute("type", "macro")
     b:SetAttribute("macrotext", "")
     b:RegisterForClicks("AnyUp")
+    -- 06/12 (EllesmereUI): an up-only secure button must say so; left unset, the secure click follows the
+    -- "cast on key down" setting and acts on the press, which an up-only button never receives
+    b:SetAttribute("useOnKeyDown", false)
     b:SetScript("PreClick", function(self)
         self:SetAttribute("macrotext", "")
         if InCombatLockdown() then ns.Print("not in combat."); return end
