@@ -1,0 +1,81 @@
+{
+ "addon": "FreeGuild",
+ "name": "Free Guild",
+ "prefix": "fg",
+ "slides": [
+  {
+   "text": "Guild ranks, sorted out in a few clicks: roster, rules that promote for you, stats, raids, notes.",
+   "bullets": [
+    "Sort, search, filter, select many members",
+    "**Officer note** column when your rank reads it",
+    "Rules move members to the right rank"
+   ],
+   "shots": [
+    {
+     "id": "hero",
+     "what": "Roster tab",
+     "tag": "Roster"
+    }
+   ]
+  },
+  {
+   "title": "Your guild in numbers",
+   "text": "Members by class, level band and rank, with online counts; click a line to open the roster on it.",
+   "bullets": [
+    "New this week, away 14-29 and 30+ days",
+    "Online only switch"
+   ],
+   "shots": [
+    {
+     "id": "stats",
+     "what": "Stats tab",
+     "tag": "Stats"
+    }
+   ]
+  },
+  {
+   "title": "Raids and attendance",
+   "text": "Main roster and bench, roles, invites in one click, attendance taken from your group.",
+   "bullets": [
+    "Present, absent, excused, bench",
+    "Attendance % and the last 12 raids"
+   ],
+   "shots": [
+    {
+     "id": "raids",
+     "what": "Raids tab",
+     "tag": "Raids"
+    }
+   ]
+  },
+  {
+   "title": "Message, info and notes",
+   "text": "Read and edit the message of the day, the guild information and each member's notes.",
+   "bullets": [
+    "When the game keeps an edit to its own window, **Copy** gives you the text to paste there",
+    "Last known guild bank money"
+   ],
+   "shots": [
+    {
+     "id": "guildtab",
+     "what": "Guild tab",
+     "tag": "Guild tab"
+    }
+   ]
+  },
+  {
+   "title": "Right in the game's guild window",
+   "text": "A side tab on Guild & Communities opens Free Guild in one click.",
+   "bullets": [
+    "Opens inside Free Hub when it is installed"
+   ],
+   "shots": [
+    {
+     "id": "gametab",
+     "what": "Guild & Communities with the side tab",
+     "tag": "Side tab"
+    }
+   ]
+  }
+ ]
+}

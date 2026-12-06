@@ -10,11 +10,11 @@
 
 ## Gallery (title — description)
 
-1. `images/fg_1.png` — **Free Guild** — Guild ranks, sorted out in a few clicks.
-2. `images/fg_2.png` — **Your whole roster, at a glance** — Sort, search, filter, select many members at once; To change shows who your rules would move.
-3. `images/fg_3.png` — **Your guild in numbers** — Members by class, level band and rank; click a line to open the roster on it.
-4. `images/fg_4.png` — **Rules that promote for you** — Level, class, rank, days in the guild, days offline, notes… mapped to ranks.
-5. `images/fg_5.png` — **One click per change** — The game allows one rank change per click; Free Guild queues them for you.
+1. `images/fg_1.png` — **Free Guild** — Guild ranks, sorted out in a few clicks: roster, rules that promote for you, stats, raids, notes.
+2. `images/fg_2.png` — **Your guild in numbers** — Members by class, level band and rank, with online counts; click a line to open the roster on it.
+3. `images/fg_3.png` — **Raids and attendance** — Main roster and bench, roles, invites in one click, attendance taken from your group.
+4. `images/fg_4.png` — **Message, info and notes** — Read and edit the message of the day, the guild information and each member's notes.
+5. `images/fg_5.png` — **Right in the game's guild window** — A side tab on Guild & Communities opens Free Guild in one click.
 
 ---
 

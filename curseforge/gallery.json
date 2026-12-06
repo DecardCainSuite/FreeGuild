@@ -1,0 +1,27 @@
+[
+ {
+  "file": "images/fg_1.png",
+  "title": "Free Guild",
+  "text": "Guild ranks, sorted out in a few clicks: roster, rules that promote for you, stats, raids, notes."
+ },
+ {
+  "file": "images/fg_2.png",
+  "title": "Your guild in numbers",
+  "text": "Members by class, level band and rank, with online counts; click a line to open the roster on it."
+ },
+ {
+  "file": "images/fg_3.png",
+  "title": "Raids and attendance",
+  "text": "Main roster and bench, roles, invites in one click, attendance taken from your group."
+ },
+ {
+  "file": "images/fg_4.png",
+  "title": "Message, info and notes",
+  "text": "Read and edit the message of the day, the guild information and each member's notes."
+ },
+ {
+  "file": "images/fg_5.png",
+  "title": "Right in the game's guild window",
+  "text": "A side tab on Guild & Communities opens Free Guild in one click."
+ }
+]
