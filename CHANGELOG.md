@@ -2,6 +2,7 @@
 
 - **Message of the day**: when the game refuses the change from the addon, the "Set with /gmotd" button now replaces "Set message" at once (it needed a tab change). Same for "Copy for the game" on the guild information.
 - **Member notes**: the Save buttons follow the note boxes when the window is made wider.
+- **Member notes on WoW Forever**: notes are saved with the client's current guild function. If the game keeps notes to its own guild window, the button becomes "Copy": the text is selected in a copy box, ready to paste on the member in the game's guild window.
 - **Secure buttons** (Set with /gmotd, Invite next): they now act on the mouse release even with "cast on key down" turned on.
 
 ## Free Guild 1.5.1

@@ -975,6 +975,7 @@ local function Build()
         local save = kit:Button(p, "Save", 70, true, function()
             local m = target()
             if m and ns.SetNote(m, b:GetText() or "", officer) then b.dirty = false end
+            kit:Refresh()
         end)
         -- save:SetPoint("TOPLEFT", RX + COLW - 70, y - 18); kit:Flow(save, "TOPLEFT", RX + COLW - 70, y - 18)
         -- 06/12: pinned to the column's right edge, so it follows the note box when the window grows
@@ -983,6 +984,8 @@ local function Build()
             local m = target()
             local can = ns.CanEditNote(officer)
             save:SetEnabled(m and can and true or false)
+            -- 06/12: once the game refused it, the button hands the text over instead
+            if save.label then save.label:SetText(ns.refused[officer and "onote" or "note"] and "Copy" or "Save") end
             b:SetEnabled(m and true or false)
             Sync(b, m and (officer and m.onote or m.note) or "", m and m.name or "")
         end)

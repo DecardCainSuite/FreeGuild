@@ -529,6 +529,17 @@ function ns.CopyInfoForGame(text)
     ns.Print("the game keeps the guild information to its own window: the text is selected, press Ctrl+C, then open the guild window > Guild Information > edit, Ctrl+V and accept.")
 end
 
+-- Notes the game keeps to its own guild window: hand the text over in a copy box, to paste there.
+function ns.CopyNoteForGame(m, text, officer)
+    local kind = officer and "officer note" or "public note"
+    local LFP = LibStub and LibStub("LibFreeProfiles-1.0", true)
+    if LFP and LFP.ShowExport then
+        LFP:ShowExport((m and m.short or "?") .. " - " .. kind .. ": Ctrl+C, then paste in the game's window", text or "")
+    end
+    ns.Print("the game only accepts the " .. kind .. " from its own guild window: the text is selected, press Ctrl+C, then open the guild window, click "
+        .. (m and m.short or "the member") .. ", click the " .. kind .. ", Ctrl+V and accept.")
+end
+
 function ns.SetInfoText(text)
     if ns.refused and ns.refused.info then ns.CopyInfoForGame(text); return false end
     local fn = (C_GuildInfo and C_GuildInfo.SetGuildInfoText) or SetGuildInfoText
@@ -543,8 +554,22 @@ function ns.SetNote(m, text, officer)
     ns.Scan()
     local cur = ns.FindMember(m.guid, m.name)         -- roster indexes change: use a fresh one
     if not cur then ns.Print("member not found in the roster."); return false end
-    local fn = officer and GuildRosterSetOfficerNote or GuildRosterSetPublicNote
-    local ok, why = ns.TryProtected(officer and "onote" or "note", fn, cur.index, text)
+    local what = officer and "onote" or "note"
+    if ns.refused[what] then ns.CopyNoteForGame(cur, text, officer); return false end
+    -- 06/12: the modern client has C_GuildInfo.SetNote(guid, note, isPublic), no GuildRosterSet*Note; it may be
+    -- reserved to the game's own guild window (protected), in which case the text is handed over to paste there
+    local ok, why
+    if C_GuildInfo and type(C_GuildInfo.SetNote) == "function" and cur.guid then
+        ok, why = ns.TryProtected(what, C_GuildInfo.SetNote, cur.guid, text, not officer)
+    else
+        local fn = officer and GuildRosterSetOfficerNote or GuildRosterSetPublicNote
+        ok, why = ns.TryProtected(what, fn, cur.index, text)
+    end
+    if not ok and (why == "refused" or why == "missing") then
+        ns.refused[what] = true
+        ns.CopyNoteForGame(cur, text, officer)
+        return false
+    end
     if not Explain((officer and "officer" or "public") .. " note of " .. cur.short, ok, why) then return false end
     if officer then cur.onote = text else cur.note = text end
     ns.Print((officer and "officer" or "public") .. " note of " .. cur.short .. " saved.")
