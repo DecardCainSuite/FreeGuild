@@ -1,3 +1,9 @@
+## Free Guild 1.5.2
+
+- **Message of the day**: when the game refuses the change from the addon, the "Set with /gmotd" button now replaces "Set message" at once (it needed a tab change). Same for "Copy for the game" on the guild information.
+- **Member notes**: the Save buttons follow the note boxes when the window is made wider.
+- **Secure buttons** (Set with /gmotd, Invite next): they now act on the mouse release even with "cast on key down" turned on.
+
 ## Free Guild 1.5.1
 
 - **Profiles under your full name**: names have a space on this server and the game gave the first name only, so two characters with the same first name (Decard Exe, Decard Cainn) shared their profile. Each character is now known by its full name and takes over the profile it had (its own copy when it was its old personal profile).

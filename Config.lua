@@ -913,6 +913,7 @@ local function Build()
     motd:SetMaxLetters(128); Dirty(motd)
     local bMotd = kit:Button(p, "Set message", 130, true, function()
         if ns.SetMOTD(motd:GetText() or "") then motd.dirty = false end
+        kit:Refresh()   -- 06/12: a refusal swaps in the "Set with /gmotd" button at once
     end)
     bMotd:SetPoint("TOPLEFT", LX, -54); kit:Flow(bMotd, "TOPLEFT", LX, -54)
     -- fallback when the game refuses addons: the game's own /gmotd through a secure button
@@ -948,6 +949,7 @@ local function Build()
     Dirty(info)
     local bInfo = kit:Button(p, "Save information", 150, true, function()
         if ns.SetInfoText(info:GetText() or "") then info.dirty = false end
+        kit:Refresh()   -- 06/12: a refusal turns the button into "Copy for the game" at once
     end)
     bInfo:SetPoint("TOPLEFT", LX, -282); kit:Flow(bInfo, "TOPLEFT", LX, -282)
     local infoHint = kit:Hint(p, "", LX + 160, -287, COLW - 160)
@@ -974,7 +976,9 @@ local function Build()
             local m = target()
             if m and ns.SetNote(m, b:GetText() or "", officer) then b.dirty = false end
         end)
-        save:SetPoint("TOPLEFT", RX + COLW - 70, y - 18); kit:Flow(save, "TOPLEFT", RX + COLW - 70, y - 18)
+        -- save:SetPoint("TOPLEFT", RX + COLW - 70, y - 18); kit:Flow(save, "TOPLEFT", RX + COLW - 70, y - 18)
+        -- 06/12: pinned to the column's right edge, so it follows the note box when the window grows
+        save:SetPoint("TOPRIGHT", p, "TOPLEFT", RX + COLW, y - 18); kit:Flow(save, "TOPRIGHT", RX + COLW, y - 18, nil, true)
         kit:OnRefresh(function()
             local m = target()
             local can = ns.CanEditNote(officer)
