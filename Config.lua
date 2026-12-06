@@ -510,7 +510,7 @@ local function Build()
     local COLS = {
         { key = "sel", label = "", w = 24 }, { key = "name", label = "Name", w = 150 }, { key = "level", label = "Lvl", w = 40 },
         { key = "class", label = "Class", w = 92 }, { key = "rank", label = "Rank", w = 140 }, { key = "last", label = "Last seen", w = 84 },
-        { key = "note", label = "Note", w = 0 },
+        { key = "note", label = "Note", w = 0 }, { key = "onote", label = "Officer note", w = 0 },
     }
     local list = CreateFrame("Frame", nil, p)
     list:SetPoint("TOPLEFT", LX, -36); list:SetPoint("BOTTOMRIGHT", -PAD, 44)
@@ -522,7 +522,7 @@ local function Build()
     local x = 6
     local headBtns = {}
     for _, c in ipairs(COLS) do
-        if c.key ~= "sel" and c.key ~= "note" then
+        if c.key ~= "sel" and c.key ~= "note" and c.key ~= "onote" then
             local b = CreateFrame("Button", nil, head)
             b:SetPoint("LEFT", x, 0); b:SetSize(c.w - 4, 22)
             b.t = kit:Text(b, 12, C.dim); b.t:SetPoint("LEFT"); b.t:SetText(c.label)
@@ -531,8 +531,9 @@ local function Build()
                 kit:Refresh()
             end)
             headBtns[c.key] = b
-        elseif c.key == "note" then
+        elseif c.key == "note" or c.key == "onote" then
             local t = kit:Text(head, 12, C.dim); t:SetPoint("LEFT", x, 0); t:SetText(c.label)
+            c.head = t
         end
         c.x = x
         x = x + c.w
@@ -613,8 +614,30 @@ local function Build()
     list:EnableMouseWheel(true)
     list:SetScript("OnMouseWheel", function(_, d) offset = offset - d * 3; kit:Refresh() end)
     local empty = kit:Text(list, 13, C.muted); empty:SetPoint("CENTER"); empty:SetText("")
+    -- 06/12: the note space is shared with an officer note column when this rank may read officer notes
+    local function LayoutNotes()
+        local nc, oc
+        for _, c in ipairs(COLS) do if c.key == "note" then nc = c elseif c.key == "onote" then oc = c end end
+        local show = ns.CanViewOfficerNote()
+        local free = math.max(120, (list:GetWidth() or 600) - nc.x - 8)
+        local half = math.floor(free / 2)
+        oc.head:SetShown(show)
+        if show then oc.head:ClearAllPoints(); oc.head:SetPoint("LEFT", head, "LEFT", nc.x + half, 0) end
+        for _, r in ipairs(rows) do
+            local n, o = r.cols.note, r.cols.onote
+            n:ClearAllPoints(); n:SetPoint("LEFT", nc.x, 0)
+            o:ClearAllPoints()
+            if show then
+                n:SetWidth(half - 8)
+                o:SetPoint("LEFT", nc.x + half, 0); o:SetPoint("RIGHT", -6, 0); o:Show()
+            else
+                n:SetPoint("RIGHT", -6, 0); o:Hide()
+            end
+        end
+    end
     kit:OnRefresh(function()
         BuildView()
+        LayoutNotes()
         NROWS = rowsFit()
         offset = math.max(0, math.min(offset, #view - NROWS))
         for i, r in ipairs(rows) do
@@ -630,6 +653,7 @@ local function Build()
                 r.cols.rank:SetText(ns.RankName(m.rank) .. (m.pending and "  |cff888888(sent)|r" or "") .. flag)
                 r.cols.last:SetText(LastText(m.last, m.online))
                 r.cols.note:SetText(m.note); r.cols.note:SetTextColor(unpack(C.muted))
+                r.cols.onote:SetText(m.onote or ""); r.cols.onote:SetTextColor(0.6, 0.85, 0.6)
                 r.sel:SetShown(selected[m.name] and true or false)
                 r.tick:SetShown(selected[m.name] and true or false)
                 r:Show()
@@ -964,7 +988,10 @@ local function Build()
     end)
 
     -- member notes: the member you clicked last in the Roster tab
-    kit:Caption(p, "Member notes", RX, 0)
+    local notesCap = kit:Caption(p, "Member notes", RX, 0)
+    -- 06/12: tested in game, WoW Forever keeps notes to its own guild window
+    local notesTag = kit:Text(p, 11, C.muted); notesTag:SetPoint("LEFT", notesCap, "RIGHT", 8, 0)
+    notesTag:SetText("·  not saved by addons on Forever: Copy, then paste in the game's guild window")
     local who = kit:Text(p, 13, C.text); who:SetPoint("TOPLEFT", RX, -22); who:SetPoint("RIGHT", p, "TOPLEFT", RX + COLW, 0); who:SetWordWrap(false)
     kit:Flow(who, "TOPLEFT", RX, -22, COLW)
     local function target() return lastClicked and ns.FindMember(nil, lastClicked) end

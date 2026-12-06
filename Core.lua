@@ -492,6 +492,12 @@ function ns.GetMOTD() return Call(true, "GetMOTD") or Call(false, "GetGuildRoste
 function ns.GetInfoText() return Call(false, "GetGuildInfoText") or "" end
 function ns.CanEditMOTD() local v = Call(false, "CanEditMOTD"); return v == nil or v end
 function ns.CanEditInfo() local v = Call(false, "CanEditGuildInfo"); return v == nil or v end
+-- 06/12: whether this character's rank may read officer notes (the roster column is hidden otherwise)
+function ns.CanViewOfficerNote()
+    local v = Call(true, "CanViewOfficerNote")
+    if v == nil then v = Call(false, "CanViewOfficerNote") end
+    return v and true or false
+end
 function ns.CanEditNote(officer)
     local v = Call(false, officer and "CanEditOfficerNote" or "CanEditPublicNote")
     return v == nil or v
