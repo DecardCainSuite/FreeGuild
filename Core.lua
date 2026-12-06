@@ -532,6 +532,18 @@ end
 -- Notes the game keeps to its own guild window: hand the text over in a copy box, to paste there.
 function ns.CopyNoteForGame(m, text, officer)
     local kind = officer and "officer note" or "public note"
+    -- 06/12 experiment: open the game's own note dialog (the one its guild window opens), already filled in.
+    -- Accept runs the game's code; if the game still refuses it (the dialog was opened by an addon), /reload
+    -- and the copy box below is used instead (ns.noteDialogFailed).
+    if not ns.noteDialogFailed and m and m.guid and type(StaticPopup_Show) == "function" then
+        local ok = pcall(StaticPopup_Show, officer and "SET_GUILDOFFICERNOTE" or "SET_GUILDPLAYERNOTE", nil, nil,
+            { guid = m.guid, currentNote = text or "" })
+        if ok then
+            ns.noteDialogAt = GetTime()
+            ns.Print("the game's own " .. kind .. " box is open for " .. m.short .. ": check the text and press Accept.")
+            return
+        end
+    end
     local LFP = LibStub and LibStub("LibFreeProfiles-1.0", true)
     if LFP and LFP.ShowExport then
         LFP:ShowExport((m and m.short or "?") .. " - " .. kind .. ": Ctrl+C, then paste in the game's window", text or "")
@@ -678,6 +690,10 @@ f:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_ACTION_FORBIDDEN" or event == "ADDON_ACTION_BLOCKED" then
         if arg1 == ADDON then
             if ns.trying then ns.tryRefused = true            -- reported by whoever called TryProtected
+            elseif ns.noteDialogAt and GetTime() - ns.noteDialogAt < 300 then
+                -- the game's note dialog opened by Free Guild was refused on Accept: copy box from now on
+                ns.noteDialogAt, ns.noteDialogFailed = nil, true
+                ns.Print("the game refused the note from a dialog opened by an addon. Type /reload, then Free Guild's \"Copy\" button hands you the text to paste in the game's guild window.")
             else ns.Print("the game refused the change. Use the \"Apply next\" button or its key, one change per press.") end
         end
         return

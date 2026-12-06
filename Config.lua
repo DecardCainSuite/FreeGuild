@@ -985,7 +985,7 @@ local function Build()
             local can = ns.CanEditNote(officer)
             save:SetEnabled(m and can and true or false)
             -- 06/12: once the game refused it, the button hands the text over instead
-            if save.label then save.label:SetText(ns.refused[officer and "onote" or "note"] and "Copy" or "Save") end
+            if save.label then save.label:SetText(ns.refused[officer and "onote" or "note"] and (ns.noteDialogFailed and "Copy" or "Edit") or "Save") end
             b:SetEnabled(m and true or false)
             Sync(b, m and (officer and m.onote or m.note) or "", m and m.name or "")
         end)
