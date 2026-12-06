@@ -207,12 +207,28 @@ local function BuildRaids(p, PAD, LX)
     head:SetPoint("TOPLEFT"); head:SetPoint("TOPRIGHT"); head:SetHeight(24)
     local hbg = kit:Fill(head, { 1, 1, 1, 0.04 }); hbg:SetAllPoints()
     -- 06/12: every column sorts (click again: reverse); an orange arrow shows the sorted one. Kept between sessions.
+    -- local function Sort()
+    --     local d = ns.GetDB()
+    --     if not d then return { key = "name", asc = true } end
+    --     d.raidSort = type(d.raidSort) == "table" and d.raidSort or { key = "name", asc = true }
+    --     return d.raidSort
+    -- end
+    -- 06/12: sort on up to 3 columns. Click = this column only, Shift-click = add it as the next level
+    -- (or reverse it if already there), right-click = take it out. raidSort = { { key, asc }, ... }
+    local MAXLEVELS = 3
     local function Sort()
         local d = ns.GetDB()
-        if not d then return { key = "name", asc = true } end
-        d.raidSort = type(d.raidSort) == "table" and d.raidSort or { key = "name", asc = true }
-        return d.raidSort
+        if not d then return { { key = "name", asc = true } } end
+        local so = d.raidSort
+        if type(so) ~= "table" then so = {} end
+        if so.key then so = { { key = so.key, asc = so.asc } } end             -- single sort of the first 1.6.0 build
+        local ok = {}
+        for _, l in ipairs(so) do if type(l) == "table" and l.key then ok[#ok + 1] = l end end
+        if #ok == 0 then ok[1] = { key = "name", asc = true } end
+        d.raidSort = ok
+        return ok
     end
+    local function LevelOf(so, key) for i, l in ipairs(so) do if l.key == key then return i, l end end end
     local x = 8
     local headBtns = {}
     for _, c in ipairs(COLS) do
@@ -225,26 +241,68 @@ local function BuildRaids(p, PAD, LX)
             b.arrow:SetTexture(MEDIA .. "sort"); b.arrow:SetSize(10, 10)
             b.arrow:SetPoint("LEFT", b.t, "RIGHT", 4, 0)
             b.arrow:SetVertexColor(unpack(C.accent)); b.arrow:Hide()
+            b.num = kit:Text(b, 10, C.accent); b.num:SetPoint("LEFT", b.arrow, "RIGHT", 1, 0)
             b.hl = kit:Fill(b, { 1, 1, 1, 0.05 }); b.hl:SetAllPoints(); b.hl:Hide()
-            b:SetScript("OnEnter", function(s) s.hl:Show() end)
-            b:SetScript("OnLeave", function(s) s.hl:Hide() end)
-            b:SetScript("OnClick", function()
+            if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+            -- b:SetScript("OnEnter", function(s) s.hl:Show() end)
+            -- b:SetScript("OnLeave", function(s) s.hl:Hide() end)
+            b:SetScript("OnEnter", function(s)
+                s.hl:Show()
+                GameTooltip:SetOwner(s, "ANCHOR_TOP")
+                GameTooltip:AddLine("Sort by " .. c.label, 1, 1, 1)
+                GameTooltip:AddLine("Click: sort by this column (again: reverse)", 0.7, 0.7, 0.75)
+                GameTooltip:AddLine("Shift-click: add as the next sort (up to " .. MAXLEVELS .. ")", 0.7, 0.7, 0.75)
+                GameTooltip:AddLine("Right-click: remove from the sort", 0.7, 0.7, 0.75)
+                GameTooltip:Show()
+            end)
+            b:SetScript("OnLeave", function(s) s.hl:Hide(); GameTooltip:Hide() end)
+            -- b:SetScript("OnClick", function()
+            --     local so = Sort()
+            --     if so.key == c.key then so.asc = not so.asc else so.key, so.asc = c.key, true end
+            --     kit:Refresh()
+            -- end)
+            b:SetScript("OnClick", function(_, button)
                 local so = Sort()
-                if so.key == c.key then so.asc = not so.asc else so.key, so.asc = c.key, true end
+                local i, l = LevelOf(so, c.key)
+                if button == "RightButton" then
+                    if i and #so > 1 then table.remove(so, i) end
+                elseif IsShiftKeyDown and IsShiftKeyDown() then
+                    if l then l.asc = not l.asc
+                    elseif #so < MAXLEVELS then so[#so + 1] = { key = c.key, asc = true }
+                    else ns.Print("the Raids list sorts on " .. MAXLEVELS .. " columns at most: right-click one to remove it.") end
+                elseif #so == 1 and l then l.asc = not l.asc
+                else
+                    for k in pairs(so) do so[k] = nil end
+                    so[1] = { key = c.key, asc = true }
+                end
                 kit:Refresh()
             end)
             headBtns[c.key] = b
         end
         c.x = x; x = x + c.w
     end
+    -- "Reset sort" at the right of the titles, when more than one column sorts
+    local reset = CreateFrame("Button", nil, head)
+    reset:SetPoint("RIGHT", -8, 0); reset:SetSize(74, 22)
+    reset.t = kit:Text(reset, 11, C.muted); reset.t:SetPoint("RIGHT"); reset.t:SetText("Reset sort")
+    reset:SetScript("OnEnter", function(s) s.t:SetTextColor(unpack(C.accent)) end)
+    reset:SetScript("OnLeave", function(s) s.t:SetTextColor(unpack(C.muted)) end)
+    reset:SetScript("OnClick", function()
+        local d = ns.GetDB()
+        if d then d.raidSort = { { key = "name", asc = true } } end
+        kit:Refresh()
+    end)
     kit:OnRefresh(function()
         local so = Sort()
         for k, b in pairs(headBtns) do
-            local on = so.key == k
-            b.t:SetTextColor(unpack(on and C.accent or C.dim))
-            b.arrow:SetShown(on)
-            if so.asc then b.arrow:SetTexCoord(0, 1, 0, 1) else b.arrow:SetTexCoord(0, 1, 1, 0) end   -- up / down
+            -- local on = so.key == k
+            local i, l = LevelOf(so, k)
+            b.t:SetTextColor(unpack(i and C.accent or C.dim))
+            b.arrow:SetShown(i ~= nil)
+            if l and l.asc then b.arrow:SetTexCoord(0, 1, 0, 1) else b.arrow:SetTexCoord(0, 1, 1, 0) end   -- up / down
+            b.num:SetText((i and #so > 1) and tostring(i) or "")
         end
+        reset:SetShown(#so > 1)
     end)
 
     local RH, rows, offset = 22, {}, 0
@@ -333,8 +391,8 @@ local function BuildRaids(p, PAD, LX)
         -- end)
         local so = Sort()
         local LAST_ORDER = { P = 1, A = 2, E = 3, B = 4 }
-        local function key(v)
-            local m, e, k = v.m, v.e, so.key
+        local function key(v, k)
+            local m, e = v.m, v.e
             if k == "level" then return m and m.level or -1
             elseif k == "role" then return ROLE_ORDER[e.role] or 4
             elseif k == "spot" then return e.bench and 1 or 0
@@ -344,9 +402,18 @@ local function BuildRaids(p, PAD, LX)
             elseif k == "seen" then return m and (m.online and -1 or (m.last or 1e9)) or 2e9 end
             return ns.Short(v.name):lower()
         end
-        for _, v in ipairs(raidView) do v.k = key(v); v.sn = ns.Short(v.name):lower() end
+        -- for _, v in ipairs(raidView) do v.k = key(v); v.sn = ns.Short(v.name):lower() end
+        for _, v in ipairs(raidView) do
+            v.k = {}
+            for i, l in ipairs(so) do v.k[i] = key(v, l.key) end
+            v.sn = ns.Short(v.name):lower()
+        end
         table.sort(raidView, function(a, b)
-            if a.k ~= b.k then if so.asc then return a.k < b.k else return a.k > b.k end end
+            -- if a.k ~= b.k then if so.asc then return a.k < b.k else return a.k > b.k end end
+            for i, l in ipairs(so) do
+                local ka, kb = a.k[i], b.k[i]
+                if ka ~= kb then if l.asc then return ka < kb else return ka > kb end end
+            end
             if a.sn ~= b.sn then return a.sn < b.sn end      -- same value: by name, so rows never jump around
             return a.name < b.name
         end)

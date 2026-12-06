@@ -2,7 +2,7 @@
 
 - **Raid rosters shared with the whole guild**: every member who uses Free Guild sees the same rosters, roles, bench, excuses and attendance. Each player keeps a copy, so the rosters are there even when nobody else is online, and copies catch up as soon as two players are online together (live changes, plus a short check at login and every 10 minutes: only what differs is sent).
 - **Only officers edit**: the guild master and the ranks he chooses ("Editors" list in the Raids tab, rank 1 by default) can change the rosters; everybody else reads them. Data is only accepted from a player who holds such a rank at that moment, so a member who changes his own saved files cannot change anybody else's rosters, and his copy is put back in line at his next check.
-- **Raids tab: sort by any column** (click a column title, click again to reverse). An orange arrow shows the sorted column and its direction; the choice is kept. Rows no longer jump when you change a role, unless you sort by role.
+- **Raids tab: sort by any column, or several**: click a column title to sort by it (again: reverse); Shift-click other titles to add them as the next sorts (up to 3, e.g. Spot, then Role, then Level), Shift-click a sorted one to reverse it, right-click to remove it. Orange arrows show the direction, small numbers the order, and "Reset sort" goes back to names. The choice is kept, and rows no longer jump when you change a role unless you sort by role.
 
 ## Free Guild 1.5.2
 
