@@ -465,6 +465,7 @@ BINDING_NAME_FREEGUILD_TOGGLE = "Open / close Free Guild"
 -- ------------------------------------------------------------ guild info: MOTD, info text, notes, bank
 -- Everything here may be missing or protected on this client: each call is in a pcall and says why it failed.
 ns.refused = {}        -- [what] = true once the game refused it from an addon
+ns.noteDialogFailed = true   -- 06/12: the game's note dialog opened by an addon is refused on Accept (tested)
 
 -- run a maybe-protected function; returns ok, reason ("missing" / "refused" / error text)
 function ns.TryProtected(what, fn, ...)
@@ -535,7 +536,8 @@ function ns.CopyNoteForGame(m, text, officer)
     -- 06/12 experiment: open the game's own note dialog (the one its guild window opens), already filled in.
     -- Accept runs the game's code; if the game still refuses it (the dialog was opened by an addon), /reload
     -- and the copy box below is used instead (ns.noteDialogFailed).
-    if not ns.noteDialogFailed and m and m.guid and type(StaticPopup_Show) == "function" then
+    -- Tested in game 06/12: refused on Accept (ADDON_ACTION_FORBIDDEN), so it stays off (ns.noteDialogFailed = true).
+    if false and not ns.noteDialogFailed and m and m.guid and type(StaticPopup_Show) == "function" then
         local ok = pcall(StaticPopup_Show, officer and "SET_GUILDOFFICERNOTE" or "SET_GUILDPLAYERNOTE", nil, nil,
             { guid = m.guid, currentNote = text or "" })
         if ok then
