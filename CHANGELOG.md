@@ -1,3 +1,9 @@
+## Free Guild 1.6.0
+
+- **Raid rosters shared with the whole guild**: every member who uses Free Guild sees the same rosters, roles, bench, excuses and attendance. Each player keeps a copy, so the rosters are there even when nobody else is online, and copies catch up as soon as two players are online together (live changes, plus a short check at login and every 10 minutes: only what differs is sent).
+- **Only officers edit**: the guild master and the ranks he chooses ("Editors" list in the Raids tab, rank 1 by default) can change the rosters; everybody else reads them. Data is only accepted from a player who holds such a rank at that moment, so a member who changes his own saved files cannot change anybody else's rosters, and his copy is put back in line at his next check.
+- **Raids tab: sort by any column** (click a column title, click again to reverse). An orange arrow shows the sorted column and its direction; the choice is kept. Rows no longer jump when you change a role, unless you sort by role.
+
 ## Free Guild 1.5.2
 
 - **Message of the day**: when the game refuses the change from the addon, the "Set with /gmotd" button now replaces "Set message" at once (it needed a tab change). Same for "Copy for the game" on the guild information.

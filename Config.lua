@@ -123,7 +123,8 @@ local function BuildRaids(p, PAD, LX)
         for i, x in ipairs(r and r.list or {}) do out[#out + 1] = { key = i, label = x.name } end
         return out
     end, function() local r = ns.RaidDB(); return r and r.cur end,
-       function(v) local r = ns.RaidDB(); if r then r.cur = v; kit:Refresh() end end, 0)
+       -- function(v) local r = ns.RaidDB(); if r then r.cur = v; kit:Refresh() end end, 0)
+       function(v) ns.SelectRoster(v); kit:Refresh() end, 0)
     kit.flow[#kit.flow] = nil
     pick:ClearAllPoints(); pick:SetPoint("TOPLEFT", LX, 0)
     local nameB = kit:InputBox(p, 150); nameB:SetPoint("TOPLEFT", LX + 210, 0)
@@ -144,7 +145,50 @@ local function BuildRaids(p, PAD, LX)
     local bUndo = kit:Button(p, "Remove last raid", 140, false, function() ns.UndoAttendance() end)
     bUndo:SetPoint("TOPRIGHT", -PAD, 0)
     bUndo.tip = "Remove the last recorded raid of this roster."
-    kit:OnRefresh(function() local x = ro(); bUndo:SetEnabled(x and #x.events > 0 or false) end)
+    -- kit:OnRefresh(function() local x = ro(); bUndo:SetEnabled(x and #x.events > 0 or false) end)
+    -- 06/12: rosters are shared with the guild; only the guild master and the ranks he allows edit them
+    kit:OnRefresh(function()
+        local x, can = ro(), ns.CanEditRaids()
+        bUndo:SetEnabled(can and x and #x.events > 0 or false)
+        bRen:SetEnabled(can and x ~= nil); bDel:SetEnabled(can and x ~= nil); bNew:SetEnabled(can)
+        nameB:EnableMouse(can and x ~= nil)
+        if not can and nameB:HasFocus() then nameB:ClearFocus() end
+        if not x and not nameB:HasFocus() then nameB:SetText("") end
+    end)
+
+    -- sharing line: who edits, last update received; the guild master chooses the editors
+    local share = kit:Text(p, 12, C.dim); share:SetPoint("TOPLEFT", LX, -36); share:SetWordWrap(false)
+    local function Ago(t)
+        local d = math.max(0, ((GetServerTime and GetServerTime()) or time()) - (t or 0))
+        if d < 90 then return "just now" elseif d < 5400 then return math.floor(d / 60 + 0.5) .. " min ago"
+        elseif d < 129600 then return math.floor(d / 3600 + 0.5) .. " h ago" end
+        return math.floor(d / 86400 + 0.5) .. " d ago"
+    end
+    local function EditorsText(r)
+        if r <= 0 then return "the guild master" end
+        return "the guild master" .. (r >= 1 and (" and ranks up to " .. ns.RankName(r)) or "")
+    end
+    local editors = kit:Dropdown(p, nil, 0, 0, 220, function()
+        local out = { { key = 0, label = "Editors: guild master only" } }
+        for r = 1, ns.NumRanks() - 1 do out[#out + 1] = { key = r, label = "Editors: up to " .. ns.RankName(r) } end
+        return out
+    end, function() return ns.RSEditRank() end, function(v) ns.SetRaidEditRank(v); kit:Refresh() end, 0)
+    kit.flow[#kit.flow] = nil
+    editors:ClearAllPoints(); editors:SetPoint("TOPRIGHT", -PAD, -30)
+    editors.tip = "Who can change the rosters. Everybody else in the guild sees them, read only."
+    kit:OnRefresh(function()
+        local gm = ns.IsGuildMaster()
+        editors:SetShown(gm and true or false)
+        share:SetPoint("RIGHT", p, "RIGHT", gm and (-PAD - 230) or -PAD, 0)
+        if not ns.GuildDB() then share:SetText(""); return end
+        local from, t = ns.RSStatus()
+        local last = from and ("  ·  last update from |cffffffff" .. from .. "|r " .. Ago(t)) or ""
+        if ns.CanEditRaids() then
+            share:SetText("|cffff8a3dShared with the guild|r  ·  you can edit" .. last)
+        else
+            share:SetText("|cffff8a3dShared with the guild|r  ·  read only, edited by " .. EditorsText(ns.RSEditRank()) .. last)
+        end
+    end)
 
     -- list
     local COLS = {
@@ -155,17 +199,53 @@ local function BuildRaids(p, PAD, LX)
     local CLICKABLE = { role = "Click: Tank / Heal / DPS", spot = "Click: main / bench", next = "Click: excused for the next raid",
                         last = "Click: correct the last raid (present / absent / excused / bench)", del = "Click: remove from this roster" }
     local list = CreateFrame("Frame", nil, p)
-    list:SetPoint("TOPLEFT", LX, -36); list:SetPoint("BOTTOMRIGHT", -PAD, 44)
+    -- list:SetPoint("TOPLEFT", LX, -36); list:SetPoint("BOTTOMRIGHT", -PAD, 44)
+    list:SetPoint("TOPLEFT", LX, -60); list:SetPoint("BOTTOMRIGHT", -PAD, 44)
     local lbg = kit:Fill(list, C.panel); lbg:SetAllPoints()
     kit:Border(list, 0.06)
     local head = CreateFrame("Frame", nil, list)
     head:SetPoint("TOPLEFT"); head:SetPoint("TOPRIGHT"); head:SetHeight(24)
     local hbg = kit:Fill(head, { 1, 1, 1, 0.04 }); hbg:SetAllPoints()
+    -- 06/12: every column sorts (click again: reverse); an orange arrow shows the sorted one. Kept between sessions.
+    local function Sort()
+        local d = ns.GetDB()
+        if not d then return { key = "name", asc = true } end
+        d.raidSort = type(d.raidSort) == "table" and d.raidSort or { key = "name", asc = true }
+        return d.raidSort
+    end
     local x = 8
+    local headBtns = {}
     for _, c in ipairs(COLS) do
-        local t = kit:Text(head, 12, C.dim); t:SetPoint("LEFT", x, 0); t:SetText(c.label)
+        -- local t = kit:Text(head, 12, C.dim); t:SetPoint("LEFT", x, 0); t:SetText(c.label)
+        if c.key ~= "del" then
+            local b = CreateFrame("Button", nil, head)
+            b:SetPoint("LEFT", x - 4, 0); b:SetSize(c.w, 22)
+            b.t = kit:Text(b, 12, C.dim); b.t:SetPoint("LEFT", 4, 0); b.t:SetText(c.label)
+            b.arrow = b:CreateTexture(nil, "OVERLAY")
+            b.arrow:SetTexture(MEDIA .. "sort"); b.arrow:SetSize(10, 10)
+            b.arrow:SetPoint("LEFT", b.t, "RIGHT", 4, 0)
+            b.arrow:SetVertexColor(unpack(C.accent)); b.arrow:Hide()
+            b.hl = kit:Fill(b, { 1, 1, 1, 0.05 }); b.hl:SetAllPoints(); b.hl:Hide()
+            b:SetScript("OnEnter", function(s) s.hl:Show() end)
+            b:SetScript("OnLeave", function(s) s.hl:Hide() end)
+            b:SetScript("OnClick", function()
+                local so = Sort()
+                if so.key == c.key then so.asc = not so.asc else so.key, so.asc = c.key, true end
+                kit:Refresh()
+            end)
+            headBtns[c.key] = b
+        end
         c.x = x; x = x + c.w
     end
+    kit:OnRefresh(function()
+        local so = Sort()
+        for k, b in pairs(headBtns) do
+            local on = so.key == k
+            b.t:SetTextColor(unpack(on and C.accent or C.dim))
+            b.arrow:SetShown(on)
+            if so.asc then b.arrow:SetTexCoord(0, 1, 0, 1) else b.arrow:SetTexCoord(0, 1, 1, 0) end   -- up / down
+        end
+    end)
 
     local RH, rows, offset = 22, {}, 0
     local function rowsFit() return math.max(5, math.floor(((list:GetHeight() or 400) - 26) / RH)) end
@@ -189,7 +269,7 @@ local function BuildRaids(p, PAD, LX)
             end
             if shown == 0 then GameTooltip:AddLine("No raid recorded yet.", 0.6, 0.6, 0.65) end
             GameTooltip:AddLine("Excused and bench raids are not counted.", 0.5, 0.5, 0.55, true)
-        elseif CLICKABLE[cell.key] then
+        elseif CLICKABLE[cell.key] and ns.CanEditRaids() then
             GameTooltip:AddLine(CLICKABLE[cell.key], 0.5, 0.5, 0.55)
         end
         GameTooltip:Show()
@@ -213,10 +293,15 @@ local function BuildRaids(p, PAD, LX)
             cell.hl = kit:Fill(cell, { 1, 1, 1, 0.05 }, "ARTWORK", 1); cell.hl:SetAllPoints(); cell.hl:Hide()
             local t = kit:Text(cell, 12, C.text); t:SetWordWrap(false)
             t:SetPoint("LEFT", 4, 0); t:SetPoint("RIGHT", -2, 0)
-            if c.key == "del" then t:ClearAllPoints(); t:SetPoint("RIGHT", -4, 0); t:SetText("x"); t:SetTextColor(unpack(C.muted)) end
-            cell:SetScript("OnEnter", function(s) if ACTIONS[s.key] then s.hl:Show() end; cellTip(s) end)
+            if c.key == "del" then t:ClearAllPoints(); t:SetPoint("RIGHT", -4, 0); t:SetText("x"); t:SetTextColor(unpack(C.muted)); r.delText = t end
+            -- cell:SetScript("OnEnter", function(s) if ACTIONS[s.key] then s.hl:Show() end; cellTip(s) end)
+            cell:SetScript("OnEnter", function(s) if ACTIONS[s.key] and ns.CanEditRaids() then s.hl:Show() end; cellTip(s) end)
             cell:SetScript("OnLeave", function(s) s.hl:Hide(); GameTooltip:Hide() end)
-            cell:SetScript("OnClick", function(s) local a = ACTIONS[s.key]; if a and s.row.name then a(s.row.name); kit:Refresh() end end)
+            -- cell:SetScript("OnClick", function(s) local a = ACTIONS[s.key]; if a and s.row.name then a(s.row.name); kit:Refresh() end end)
+            cell:SetScript("OnClick", function(s)
+                local a = ACTIONS[s.key]
+                if a and s.row.name and ns.CanEditRaids() then a(s.row.name); kit:Refresh() end
+            end)
             r.cols[c.key] = t
         end
         rows[i] = r
@@ -239,11 +324,30 @@ local function BuildRaids(p, PAD, LX)
             end
             if m and m.online then c.online = c.online + 1 end
         end
+        -- table.sort(raidView, function(a, b)
+        --     local ba, bb = a.e.bench and 1 or 0, b.e.bench and 1 or 0
+        --     if ba ~= bb then return ba < bb end
+        --     local ra, rb = ROLE_ORDER[a.e.role] or 4, ROLE_ORDER[b.e.role] or 4
+        --     if ra ~= rb then return ra < rb end
+        --     return a.name < b.name
+        -- end)
+        local so = Sort()
+        local LAST_ORDER = { P = 1, A = 2, E = 3, B = 4 }
+        local function key(v)
+            local m, e, k = v.m, v.e, so.key
+            if k == "level" then return m and m.level or -1
+            elseif k == "role" then return ROLE_ORDER[e.role] or 4
+            elseif k == "spot" then return e.bench and 1 or 0
+            elseif k == "next" then return e.excused and 0 or 1
+            elseif k == "last" then return LAST_ORDER[ns.LastStatus(x, v.name) or ""] or 5
+            elseif k == "att" then local pr, ct = ns.Attendance(x, v.name); return ct > 0 and (pr / ct) or -1
+            elseif k == "seen" then return m and (m.online and -1 or (m.last or 1e9)) or 2e9 end
+            return ns.Short(v.name):lower()
+        end
+        for _, v in ipairs(raidView) do v.k = key(v); v.sn = ns.Short(v.name):lower() end
         table.sort(raidView, function(a, b)
-            local ba, bb = a.e.bench and 1 or 0, b.e.bench and 1 or 0
-            if ba ~= bb then return ba < bb end
-            local ra, rb = ROLE_ORDER[a.e.role] or 4, ROLE_ORDER[b.e.role] or 4
-            if ra ~= rb then return ra < rb end
+            if a.k ~= b.k then if so.asc then return a.k < b.k else return a.k > b.k end end
+            if a.sn ~= b.sn then return a.sn < b.sn end      -- same value: by name, so rows never jump around
             return a.name < b.name
         end)
         local NROWS = rowsFit()
@@ -270,11 +374,16 @@ local function BuildRaids(p, PAD, LX)
                     r.cols.att:SetTextColor(unpack(pct >= 75 and STATUS_COLOR.P or (pct >= 50 and STATUS_COLOR.E or STATUS_COLOR.A)))
                 else r.cols.att:SetText("-"); r.cols.att:SetTextColor(unpack(C.muted)) end
                 r.cols.seen:SetText(m and LastText(m.last, m.online) or "|cff888888left guild|r")
+                if r.delText then r.delText:SetShown(ns.CanEditRaids()) end
                 r:Show()
             else r:Hide() end
         end
         if not ns.GuildDB() then empty:SetText("You are not in a guild.")
-        elseif #raidView == 0 then empty:SetText("This roster is empty. Select members in the Roster tab, then come back and click \"Add selected\".")
+        -- elseif #raidView == 0 then empty:SetText("This roster is empty. Select members in the Roster tab, then come back and click \"Add selected\".")
+        elseif not x and ns.CanEditRaids() then empty:SetText("No roster yet. Click \"New roster\" to make one: the whole guild will see it.")
+        elseif not x then empty:SetText("No roster shared yet. The officers' rosters show up here once one of them has been online with you.")
+        elseif #raidView == 0 and ns.CanEditRaids() then empty:SetText("This roster is empty. Select members in the Roster tab, then come back and click \"Add selected\".")
+        elseif #raidView == 0 then empty:SetText("This roster is empty.")
         else empty:SetText("") end
         counts:SetText(string.format("Main %d  ·  Tank %d  ·  Heal %d  ·  DPS %d  ·  Bench %d  ·  Online %d",
             c.main, c.TANK, c.HEALER, c.DAMAGER, c.bench, c.online))
@@ -302,7 +411,7 @@ local function BuildRaids(p, PAD, LX)
         for _, m in ipairs(ns.members) do if selected[m.name] then l[#l + 1] = m end end
         if #l == 0 then ns.Print("select members in the Roster tab first."); return end
         local n = ns.AddToRoster(l)
-        ns.Print(n .. " member(s) added to " .. ro().name .. ".")
+        if ro() then ns.Print(n .. " member(s) added to " .. ro().name .. ".") end
         wipe(selected)
         kit:Refresh()
     end)
@@ -311,9 +420,12 @@ local function BuildRaids(p, PAD, LX)
     kit:OnRefresh(function()
         local n = NumSelected()
         bAdd.label:SetText(n > 0 and ("Add selected (" .. n .. ")") or "Add selected")
-        bAdd:SetEnabled(n > 0)
+        -- bAdd:SetEnabled(n > 0)
         local x = ro()
-        bTake:SetEnabled(x and next(x.members) ~= nil or false)
+        local can = ns.CanEditRaids()
+        bAdd:SetEnabled(can and x ~= nil and n > 0)
+        -- bTake:SetEnabled(x and next(x.members) ~= nil or false)
+        bTake:SetEnabled(can and x and next(x.members) ~= nil or false)
         bInvR:SetEnabled(x and next(x.members) ~= nil or false)
     end)
 end
