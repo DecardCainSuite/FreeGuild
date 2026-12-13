@@ -798,7 +798,10 @@ local function Build()
         local nc, oc
         for _, c in ipairs(COLS) do if c.key == "note" then nc = c elseif c.key == "onote" then oc = c end end
         local show = ns.CanViewOfficerNote()
-        local free = math.max(120, (list:GetWidth() or 600) - nc.x - 8)
+        -- a hidden list reports width 0, which is not nil: fall back to a sane width instead of 0
+        local lw = list:GetWidth()
+        if not lw or lw < 1 then lw = 600 end
+        local free = math.max(120, lw - nc.x - 8)
         local half = math.floor(free / 2)
         oc.head:SetShown(show)
         if show then oc.head:ClearAllPoints(); oc.head:SetPoint("LEFT", head, "LEFT", nc.x + half, 0) end
