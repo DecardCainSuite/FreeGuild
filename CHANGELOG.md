@@ -1,3 +1,7 @@
+## Free Guild 1.7.0
+
+- **Roster layout**: the note columns get a usable width even when the roster is laid out while its window is still hidden.
+
 ## Free Guild 1.6.0
 
 - **Raid rosters shared with the whole guild**: every member who uses Free Guild sees the same rosters, roles, bench, excuses and attendance. Each player keeps a copy, so the rosters are there even when nobody else is online, and copies catch up as soon as two players are online together (live changes, plus a short check at login and every 10 minutes: only what differs is sent).
