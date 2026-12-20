@@ -1,6 +1,7 @@
 ## Free Guild 1.7.0
 
 - **Roster layout**: the note columns get a usable width even when the roster is laid out while its window is still hidden.
+- **Window in combat**: the window no longer gets stuck open during a fight. It fades out while the fight lasts and comes back when it ends; an action refused in a fight says "blocked in combat, retry after combat".
 
 ## Free Guild 1.6.0
 

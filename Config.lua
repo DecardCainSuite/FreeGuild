@@ -1262,7 +1262,36 @@ end
 
 kit.o.tabs = { { "roster", "Roster" }, { "stats", "Stats" }, { "raids", "Raids" }, { "rules", "Rules" }, { "alts", "Alts" }, { "guild", "Guild" }, { "queue", "Queue & log" } }
 
-local function DoBuild() if not kit.frame then Build() end end
+-- The window holds secure buttons, so the game refuses Hide and Show of it in a fight. In a fight it goes to
+-- alpha 0 with its mouse off instead, and a window closed in the fight is really hidden at its end (lib:OnCombat
+-- closes and reopens the windows around a fight; this only changes what happens when the game refuses the Hide).
+local function GuardWindowCombat(frame)
+    local hide, show = frame.Hide, frame.Show
+    frame.Hide = function(self)
+        if InCombatLockdown() then self.fgCombatHidden = true; self:SetAlpha(0); self:EnableMouse(false); return end
+        self.fgCombatHidden = nil
+        hide(self)
+    end
+    frame.Show = function(self)
+        self.fgCombatHidden = nil
+        self:SetAlpha(1); self:EnableMouse(true)
+        if InCombatLockdown() and not self:IsShown() then
+            local ok = pcall(show, self)
+            if not ok or not self:IsShown() then ns.Print("blocked in combat, retry after combat.") end
+            return
+        end
+        show(self)
+    end
+    local watch = CreateFrame("Frame")
+    watch:RegisterEvent("PLAYER_REGEN_ENABLED")
+    watch:SetScript("OnEvent", function()
+        if not frame.fgCombatHidden then return end
+        frame.fgCombatHidden = nil
+        if not (UI.combatReopen and UI.combatReopen[frame]) then hide(frame) end
+    end)
+end
+
+local function DoBuild() if not kit.frame then Build(); GuardWindowCombat(kit.frame) end end
 
 -- ------------------------------------------------------------ public
 ns.OnChanged = function() kit:Refresh() end
