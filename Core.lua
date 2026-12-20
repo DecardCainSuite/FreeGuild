@@ -289,7 +289,7 @@ end
 
 -- apply the next pending change (returns what was done, or nil)
 function ns.ApplyNext()
-    if InCombatLockdown and InCombatLockdown() then ns.Print("not in combat."); return end
+    if InCombatLockdown and InCombatLockdown() then ns.Print("blocked in combat, retry after combat."); return end
     ns.Scan()
     while #ns.queue > 0 do
         local j = table.remove(ns.queue, 1)
@@ -403,7 +403,7 @@ end
 
 local function PreClick(self, _, down)
     self:SetAttribute("macrotext", "")
-    if InCombatLockdown() then ns.Print("not in combat."); return end
+    if InCombatLockdown() then ns.Print("blocked in combat, retry after combat."); return end
     -- once per press: on key down if the game uses key-down, otherwise on release
     local useDown = GetCVarBool and GetCVarBool("ActionButtonUseKeyDown") or false
     if (down and true or false) ~= useDown then return end
@@ -445,7 +445,7 @@ function ns.MakeMacroButton(name, parent, getMacro)
     b:SetAttribute("useOnKeyDown", false)
     b:SetScript("PreClick", function(self)
         self:SetAttribute("macrotext", "")
-        if InCombatLockdown() then ns.Print("not in combat."); return end
+        if InCombatLockdown() then ns.Print("blocked in combat, retry after combat."); return end
         local ok, text = pcall(getMacro)
         if ok and text and text ~= "" then self:SetAttribute("macrotext", text) end
     end)
