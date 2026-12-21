@@ -1,3 +1,8 @@
+## Free Guild 1.8.0
+
+- **Communities tab**: the tab is placed and shown only out of combat, so a fight no longer leaves it in a wrong state.
+- **Window in combat**: it hides without calls the game would refuse, and an action refused in a fight says so more clearly.
+
 ## Free Guild 1.7.0
 
 - **Roster layout**: the note columns get a usable width even when the roster is laid out while its window is still hidden.

@@ -2,6 +2,11 @@
 
 Newest first. Each release's notes come from `CHANGELOG.md` at the time it was published.
 
+## Free Guild 1.8.0
+
+- **Communities tab**: the tab is placed and shown only out of combat, so a fight no longer leaves it in a wrong state.
+- **Window in combat**: it hides without calls the game would refuse, and an action refused in a fight says so more clearly.
+
 ## Free Guild 1.6.0
 
 - **Raid rosters shared with the whole guild**: every member who uses Free Guild sees the same rosters, roles, bench, excuses and attendance. Each player keeps a copy, so the rosters are there even when nobody else is online, and copies catch up as soon as two players are online together (live changes, plus a short check at login and every 10 minutes: only what differs is sent).
