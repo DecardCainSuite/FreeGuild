@@ -1044,6 +1044,14 @@ local function Build()
     c:Section("Options")
     c:Switch("Rules may also demote", function() local g = ns.GuildDB(); return g and g.allowDemote end, function(v) local g = ns.GuildDB(); if g then g.allowDemote = v; kit:Refresh() end end)
     c:Switch("Remind me at login", function() local g = ns.GuildDB(); return g and g.remind end, function(v) local g = ns.GuildDB(); if g then g.remind = v end end)
+    c:Section("Invite by whisper")
+    c:Input("Keyword (empty = off)", function() local i = ns.InviteCfg(); return i and i.keyword or "" end,
+        function(v) local i = ns.InviteCfg(); if i then i.keyword = v or "" end end)
+    c:Switch("Reply automatically", function() local i = ns.InviteCfg(); return i and i.reply end,
+        function(v) local i = ns.InviteCfg(); if i then i.reply = v and true or false; kit:Refresh() end end)
+    c:Input("Reply text", function() local i = ns.InviteCfg(); return i and i.replyText or "" end,
+        function(v) local i = ns.InviteCfg(); if i then i.replyText = v or "" end end)
+    c:Hint("Someone who whispers exactly the keyword, and is not in your guild, gets an invite window if you can invite. Its button sends the invite with one click (the game does not let addons invite by themselves). Requests wait during combat, and each player is handled once a minute.", true)
     c:Section("Apply the rules")
     c:Status("Now", function()
         local n = #ns.PlanRules()

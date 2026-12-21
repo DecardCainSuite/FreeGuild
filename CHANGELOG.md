@@ -1,3 +1,7 @@
+## Unreleased
+
+- **Invite by whisper**: optional (Rules > Options). Whispering the keyword you set, from a player who is not in your guild, opens a window with an invite button, if you can invite; requests wait during combat, and an optional automatic reply can be sent.
+
 ## Free Guild 1.8.0
 
 - **Communities tab**: the tab is placed and shown only out of combat, so a fight no longer leaves it in a wrong state.

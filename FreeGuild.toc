@@ -19,6 +19,7 @@ Libs\LibFreeUI-1.0\LibFreeUI-1.0.lua
 Core.lua
 Raids.lua
 Sync.lua
+Whisper.lua
 Alts.lua
 Config.lua
 GameTab.lua
