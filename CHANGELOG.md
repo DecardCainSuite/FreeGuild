@@ -1,6 +1,8 @@
 ## Unreleased
 
 - **Invite by whisper**: optional (Rules > Options). Whispering the keyword you set, from a player who is not in your guild, opens a window with an invite button, if you can invite; requests wait during combat, and an optional automatic reply can be sent.
+- **Guild tab**: installed one frame after the game's Communities frame loads, outside its loading event.
+- **Roster**: a class token the game hides is ignored instead of breaking rule checks.
 
 ## Free Guild 1.8.0
 
