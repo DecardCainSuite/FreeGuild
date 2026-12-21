@@ -111,10 +111,13 @@ local function Place(frame, button)
     return true
 end
 
+local combatPending = nil     -- frame whose tab was due an update during a fight
 local function Update(frame)
     frame = frame or _G.CommunitiesFrame
     local button = frame and tabs[frame]
     if not button then return false end
+    -- the tab is anchored to the game's frame: it is placed and shown only out of combat
+    if InCombatLockdown() then combatPending = frame; return false end
     local guildTab = frame.GuildInfoTab
     local show = IsInGuild and IsInGuild() and Get(frame, "IsShown") ~= false
         and guildTab and Get(guildTab, "IsShown") ~= false
@@ -186,7 +189,13 @@ local boot = CreateFrame("Frame")
 boot:RegisterEvent("ADDON_LOADED")
 boot:RegisterEvent("PLAYER_LOGIN")
 boot:RegisterEvent("PLAYER_GUILD_UPDATE")
+boot:RegisterEvent("PLAYER_REGEN_ENABLED")
 boot:SetScript("OnEvent", function(_, event, name)
+    if event == "PLAYER_REGEN_ENABLED" then
+        local f = combatPending; combatPending = nil
+        if f then Update(f) end
+        return
+    end
     if event == "ADDON_LOADED" and name ~= "Blizzard_Communities" then return end
     if event == "PLAYER_GUILD_UPDATE" then Update(); return end
     ns.InstallGameTab()
