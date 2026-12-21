@@ -198,5 +198,6 @@ boot:SetScript("OnEvent", function(_, event, name)
     end
     if event == "ADDON_LOADED" and name ~= "Blizzard_Communities" then return end
     if event == "PLAYER_GUILD_UPDATE" then Update(); return end
-    ns.InstallGameTab()
+    -- one frame later: the hooks on the game's frames are not installed inside the event that loaded them
+    if C_Timer and C_Timer.After then C_Timer.After(0, ns.InstallGameTab) else ns.InstallGameTab() end
 end)

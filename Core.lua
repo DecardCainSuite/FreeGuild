@@ -134,7 +134,9 @@ function ns.Scan()
         if name then
             ns.members[#ns.members + 1] = {
                 index = i, name = name, short = Short(name), rank = rankIndex or 0, rankName = rankName or "",
-                level = level or 0, classDisplay = classDisplay or "", class = class, zone = zone or "",
+                level = level or 0, classDisplay = classDisplay or "", zone = zone or "",
+                -- a class token the game hides (secret value) is dropped: it could not be compared or upper-cased
+                class = (not (issecretvalue and issecretvalue(class))) and class or nil,
                 note = note or "", onote = onote or "", online = online and true or false, mobile = isMobile,
                 guid = guid, last = LastOnlineHours(i, online),
             }
