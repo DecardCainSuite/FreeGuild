@@ -55,6 +55,11 @@ Rank management for guild masters and officers on WoW Forever.
 - Each member declares his main from his own Free Guild; officers accept it in one click and it is written in the officer note ("Main: First Last").
 - Members without the addon are linked by hand. The *Families* view shows each main with its alts and their levels.
 
+## Invite by whisper
+
+- Off by default (Rules > Options). A player outside your guild who whispers your keyword opens a small window: one click on its button sends the guild invite.
+- Requests wait during combat, and an automatic reply can be sent.
+
 ## Applying changes
 
 The game only allows **one rank change per click or key press**. Free Guild queues the changes and sends the next one each time you press **Apply next** or its key binding (Key Bindings › AddOns › Free Guild). No need to refresh the roster between clicks; changes that did not go through are queued again.
