@@ -1,3 +1,7 @@
+## Free Guild 1.9.1
+
+- **Narrower options**: rows, tabs and the side list are tighter, so the options fit in a much smaller Free Hub window.
+
 ## Free Guild 1.9.0
 
 - **Invite by whisper**: optional (Rules > Options). Whispering the keyword you set, from a player who is not in your guild, opens a window with an invite button, if you can invite; requests wait during combat, and an optional automatic reply can be sent.

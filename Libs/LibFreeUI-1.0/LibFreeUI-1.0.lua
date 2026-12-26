@@ -7,7 +7,7 @@
      local kit = LibStub("LibFreeUI-1.0"):New({ name = "FreeGuildOptions", title = "Free Guild", sub = "Guild ranks",
                                                  icon = path, w = 860, h = 640, addon = "FreeGuild" })
 ]]
-local MAJOR, MINOR = "LibFreeUI-1.0", 7   -- 7: windows closed at the start of a fight, reopened after it; 6: side navigation (o.nav), page builder (kit:Column), aligned label column
+local MAJOR, MINOR = "LibFreeUI-1.0", 8   -- 8: narrow windows (kit:MinWidth), tight rows, label column cut to its longest label, open lists never clipped by Free Hub; 7: windows closed at the start of a fight, reopened after it; 6: side navigation (o.nav), page builder (kit:Column), aligned label column
 -- 5: SliderRow follows its number box while typing, commits on focus loss
 local lib = LibStub and LibStub:NewLibrary(MAJOR, MINOR)
 if not lib then return end
@@ -52,17 +52,73 @@ end
 
 function Kit:OnRefresh(fn) self.refreshers[#self.refreshers + 1] = fn end
 function Kit:Refresh()
-    if self.frame and self.frame:IsShown() then for _, fn in ipairs(self.refreshers) do fn() end end
+    if self.frame and self.frame:IsShown() then for _, fn in ipairs(self.refreshers) do fn() end; self:TellHub() end
+end
+-- 8: another page can need another width: Free Hub gives it, with a scroll bar when its window is narrower
+function Kit:TellHub()
+    if self.frame and self.frame.fhEmbedded and FreeHub and FreeHub.Relayout then FreeHub:Relayout() end
+end
+
+-- ------------------------------------------------------------ widths (8)
+-- PAGE_MIN: the narrowest page of rows; ROW_MAX: rows stop there in a wide window, so a switch stays near its label;
+-- LIST_MAX: the same for a page that holds lines of its own (Column:Custom); LABEL_MIN / LABEL_MAX: the label column, as wide as its longest label
+local PAGE_MIN, ROW_MAX, LIST_MAX, LABEL_MIN, LABEL_MAX = 400, 480, 640, 90, 210
+-- the width of a text in the font of `fs`, whatever width `fs` was given
+function lib.TextWidth(fs, text)
+    local m = lib.measure
+    if not m then
+        m = UIParent:CreateFontString(nil, "ARTWORK"); m:Hide()
+        lib.measure = m
+    end
+    local p, size, flags = fs:GetFont()
+    if p then m:SetFont(p, size, flags or "") else lib.SetFont(m, 13) end
+    text = text or fs:GetText() or ""
+    m:SetText(text)
+    local w = m:GetStringWidth() or 0
+    if w <= 0 and text ~= "" then w = #text * 0.45 * (size or 13) end     -- not measured yet by the game
+    return w
+end
+local function PageOf(f)
+    local n = 0
+    while f and n < 20 do
+        if f.fhPage then return f end
+        f = f.GetParent and f:GetParent() or nil
+        n = n + 1
+    end
+end
+-- pages of rows know their width; the others (tables, two columns) keep the one they were drawn for
+function Kit:PageNeed(page, full)
+    if not page then return full end
+    if page.fhSub then return page.fhSub.width + self:PageNeed(page.fhSub.pages[page.fhSub.active], full - page.fhSub.width) end
+    if not page.fhCols or page.fhFlow then return full end
+    local w = PAGE_MIN
+    for _, c in ipairs(page.fhCols) do w = math.max(w, c:NeedWidth()) end
+    return w
+end
+-- the narrowest this window can be on its current page. o.minW forces it, o.footW: room for the footer's buttons
+function Kit:MinWidth()
+    if self.o.minW then return self.o.minW end
+    local w = self.NAVW + self:PageNeed(self.pages and self.pages[self.activeTab], self.W - self.NAVW)
+    return math.ceil(math.min(self.W, math.max(w, self.headNeed or 0, self.o.footW or 320)))
+end
+-- the side list is as wide as its longest name
+function Kit:NavWidth(nav)
+    local fs, w = self.frame:CreateFontString(nil, "ARTWORK"), 0
+    lib.SetFont(fs, 13); fs:Hide()
+    for _, g in ipairs(nav) do for _, it in ipairs(g[2]) do w = math.max(w, lib.TextWidth(fs, it[2])) end end
+    return math.max(112, math.min(176, math.ceil(w * 1.06) + 32))
 end
 function Kit:Y(i) return -22 - (i - 1) * self.ROW end
 
 -- point: anchor of the element at (x, y) from the parent's top-left. right: x is a right edge. width: stretched.
 function Kit:Flow(obj, point, x, y, width, right)
     if self.noFlow then return end   -- the page builder anchors its rows to both edges itself
+    local pg = PageOf(obj); if pg then pg.fhFlow = true end
     self.flow[#self.flow + 1] = { o = obj, p = point, x = x, y = y, w = width, right = right }
 end
 function Kit:Reflow(width)
-    width = math.max(self.W, width or self.W)
+    local real = width or self.W
+    width = math.max(self.W, real)
     local colW = (width - self.NAVW - 2 * self.PAD - self.GAP) / 2
     local dC = colW - self.COLW
     local rx = self.PAD + colW + self.GAP
@@ -75,7 +131,7 @@ function Kit:Reflow(width)
         end
         if e.w and e.w >= 100 then e.o:SetWidth(e.w + dC) end
     end
-    for _, fn in ipairs(self.onResize) do fn(width) end
+    for _, fn in ipairs(self.onResize) do fn(real) end
 end
 
 -- ------------------------------------------------------------ primitives
@@ -484,8 +540,11 @@ function Kit:Dropdown(parent, text, x, y, width, getItems, get, set, labelW)
         offset = 0
         for i, it in ipairs(items) do if it.key == get() then offset = math.max(0, i - 6) end end
         list:SetWidth(b:GetWidth() or (width - labelW))
+        -- 8: Free Hub clips the options it scrolls sideways: the open list belongs to the hub's window, not to them
+        local host = kit.frame and (kit.frame.fhMover or kit.frame)
+        if host and list:GetParent() ~= host then list:SetParent(host) end
         list:SetFrameStrata("FULLSCREEN_DIALOG")
-        list:SetFrameLevel(((kit.frame and kit.frame:GetFrameLevel()) or 1) + 100)
+        list:SetFrameLevel(((host and host:GetFrameLevel()) or 1) + 100)
         render(); list:Show(); lib.openList = list
     end)
     b.placeholder = ""
@@ -609,6 +668,8 @@ function Kit:Build()
     local ver = (C_AddOns and C_AddOns.GetAddOnMetadata and o.addon and C_AddOns.GetAddOnMetadata(o.addon, "Version")) or ""
     local sub = self:Text(header, 11, C.muted); sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
     self.subtitle = sub
+    sub:SetWordWrap(false); sub:SetWidth(W - PAD - 42 - 44)
+    self.onResize[#self.onResize + 1] = function(width) sub:SetWidth(math.max(60, width - PAD - 42 - 44)) end
     sub:SetText((o.sub or "") .. (ver ~= "" and ("  ·  v" .. ver) or ""))
     if o.subFn then self:OnRefresh(function() sub:SetText((o.sub or "") .. (ver ~= "" and ("  ·  v" .. ver) or "") .. o.subFn()) end) end
     local close = CreateFrame("Button", nil, header); close:SetSize(26, 26); close:SetPoint("RIGHT", -12, 0)
@@ -624,9 +685,15 @@ function Kit:Build()
         local NB = #o.cards
         local gap = 6
         local cards = {}
+        -- 8: too narrow for a name and a state: the name alone (it is grey when off)
         local function place(width)
             local cw = (width - 2 * PAD - (NB - 1) * gap) / NB
+            local small = cw < 78
             for i, card in ipairs(cards) do
+                card.dot:SetShown(not small); card.state:SetShown(not small)
+                card.name:ClearAllPoints()
+                if small then card.name:SetPoint("LEFT", 5, 0); card.name:SetPoint("RIGHT", -3, 0)
+                else card.name:SetPoint("LEFT", card.dot, "RIGHT", 6, 0); card.name:SetPoint("RIGHT", card, "TOPRIGHT", -4, -16) end
                 card:SetWidth(cw)
                 card:SetPoint("TOPLEFT", PAD + (i - 1) * (cw + gap), -62)
             end
@@ -640,7 +707,7 @@ function Kit:Build()
             self:Border(card, 0.06)
             card.mark = self:Fill(card, C.accent, "ARTWORK"); card.mark:SetHeight(2); card.mark:SetPoint("BOTTOMLEFT"); card.mark:SetPoint("BOTTOMRIGHT"); card.mark:Hide()
             card.dot = card:CreateTexture(nil, "ARTWORK"); card.dot:SetTexture(o.circle or WHITE); card.dot:SetSize(8, 8); card.dot:SetPoint("TOPLEFT", 10, -12)
-            card.name = self:Text(card, 13, C.text); card.name:SetPoint("LEFT", card.dot, "RIGHT", 6, 0); card.name:SetPoint("RIGHT", -4, 0); card.name:SetWordWrap(false)
+            card.name = self:Text(card, 13, C.text); card.name:SetPoint("LEFT", card.dot, "RIGHT", 6, 0); card.name:SetPoint("RIGHT", card, "TOPRIGHT", -4, -16); card.name:SetWordWrap(false)
             card.name:SetText(info.title)
             card.state = self:Text(card, 11, C.muted); card.state:SetPoint("TOPLEFT", 24, -27); card.state:SetPoint("RIGHT", -4, 0); card.state:SetWordWrap(false)
             local function selected() return info.selected and info.selected() end
@@ -662,6 +729,9 @@ function Kit:Build()
             end)
         end
         place(W)
+        local tw = 0
+        for _, card in ipairs(cards) do tw = math.max(tw, lib.TextWidth(card.name)) end
+        self.headNeed = 2 * PAD + (NB - 1) * gap + NB * math.ceil(math.min(100, tw * 1.05) + 10)
         top = -120
     end
 
@@ -689,10 +759,24 @@ function Kit:Build()
         tabButtons[t[1]] = b
         tx = tx + b:GetWidth() + 26
         local page = CreateFrame("Frame", nil, frame)
+        page.fhPage = true
         page:SetPoint("TOPLEFT", 0, tabY - 44); page:SetPoint("BOTTOMRIGHT", 0, 60)
         pages[t[1]] = page
     end
     self.tabButtons = tabButtons
+    -- 8: the tabs move closer together before the window has to scroll
+    local list = (not o.nav and o.tabs) or {}
+    if #list > 1 then
+        local sum = tx - PAD - 26 * #list
+        self.headNeed = math.max(self.headNeed or 0, math.ceil(2 * PAD + sum + 12 * (#list - 1)))
+        self.onResize[#self.onResize + 1] = function(width)
+            local gap, x = math.max(12, math.min(26, (width - 2 * PAD - sum) / (#list - 1))), PAD
+            for _, t in ipairs(list) do
+                local b = tabButtons[t[1]]
+                b:SetPoint("TOPLEFT", x, tabY); x = x + b:GetWidth() + gap
+            end
+        end
+    end
     self:OnRefresh(function()
         if o.tabShown and kit.activeTab and not o.tabShown(kit.activeTab) then
             for _, t in ipairs(o.tabs) do if o.tabShown(t[1]) then kit.activeTab = t[1]; break end end
@@ -713,7 +797,7 @@ function Kit:Build()
     local fl = self:Fill(footer, { 1, 1, 1, 0.06 }, "BORDER"); fl:SetHeight(1); fl:SetPoint("TOPLEFT"); fl:SetPoint("TOPRIGHT")
     self.footer = footer
 
-    function frame.Refresh() for _, fn in ipairs(kit.refreshers) do fn() end end
+    function frame.Refresh() for _, fn in ipairs(kit.refreshers) do fn() end; kit:TellHub() end
     frame:SetScript("OnShow", function(s) s.Refresh() end)
     frame:SetScript("OnSizeChanged", function(_, w) kit:Reflow(w) end)
     frame:SetScript("OnHide", function() if lib.openList then lib.openList:Hide(); lib.openList = nil end end)
@@ -727,6 +811,7 @@ end
 -- Each page is a scrolling frame: pages[key] is its content; build it with kit:Column(pages[key]).
 function Kit:BuildNav(frame, top, pages)
     local o, kit = self.o, self
+    if not o.navW then self.NAVW = self:NavWidth(o.nav) end
     local st = { get = function() return kit.activeTab end, set = function(k) kit.activeTab = k end }
     local side = self:NavList(frame, pages, { nav = o.nav, shown = o.navShown, crumb = o.crumb, top = top, bottom = 56 + (o.bottom or 0),
                                               width = self.NAVW, pageW = self.W - self.NAVW, state = st })
@@ -745,6 +830,8 @@ end
 function Kit:SubNav(parent, nav, o)
     o = o or {}
     local sub = { pages = {}, active = nil }
+    sub.width = o.width or self:NavWidth(nav)
+    parent.fhSub = sub
     local kit = self
     sub.state = { get = function() return sub.active end, set = function(k) sub.active = k end }
     function sub:Select(key)
@@ -754,8 +841,8 @@ function Kit:SubNav(parent, nav, o)
         if pg and pg.scroll then pg.scroll:SetVerticalScroll(0) end
         kit:Refresh()
     end
-    sub.side = self:NavList(parent, sub.pages, { nav = nav, shown = o.shown, crumb = o.crumb, top = 0, bottom = 0, width = o.width or 176,
-                                                 pageW = self.W - (o.width or 176), state = sub.state, select = function(k) sub:Select(k) end })
+    sub.side = self:NavList(parent, sub.pages, { nav = nav, shown = o.shown, crumb = o.crumb, top = 0, bottom = 0, width = sub.width,
+                                                 pageW = self.W - sub.width, state = sub.state, select = function(k) sub:Select(k) end })
     sub.active = sub.state.first
     return sub
 end
@@ -792,6 +879,9 @@ function Kit:NavList(frame, pages, n)
             sf:SetPoint("TOPLEFT", NAVW, top - 38); sf:SetPoint("BOTTOMRIGHT", 0, BOT + 2)
             local content = CreateFrame("Frame", nil, sf)
             content:SetSize(n.pageW, 10)
+            content.fhPage = true
+            -- a page of rows (kit:Column) is not stretched over a wide window
+            function content.fhFit(w) content:SetWidth(content.fhCols and math.min(w, content.fhList and LIST_MAX or ROW_MAX) or w) end
             sf:SetScrollChild(content)
             local bar = self:Fill(sf, C.accent, "OVERLAY", 2); bar:SetWidth(3); bar:Hide()
             local function clamp(v) return math.max(0, math.min(v, math.max(0, (content:GetHeight() or 0) - (sf:GetHeight() or 0)))) end
@@ -808,7 +898,7 @@ function Kit:NavList(frame, pages, n)
                 if lib.openList then lib.openList:Hide(); lib.openList = nil end
                 f:SetVerticalScroll(clamp((f:GetVerticalScroll() or 0) - d * 40)); paintBar()
             end)
-            sf:SetScript("OnSizeChanged", function(f, w) content:SetWidth(w); f:SetVerticalScroll(clamp(f:GetVerticalScroll() or 0)); paintBar() end)
+            sf:SetScript("OnSizeChanged", function(f, w) content.fhFit(w); f:SetVerticalScroll(clamp(f:GetVerticalScroll() or 0)); paintBar() end)
             content:SetScript("OnSizeChanged", paintBar)
             content.scroll, content.navKey = sf, key
             content.navGroup, content.navLabel = g[1], it[2]
@@ -863,9 +953,51 @@ local Col = {}
 Col.__index = Col
 function Kit:Column(page, o)
     o = o or {}
-    local c = setmetatable({ kit = self, p = page, y = o.y or -10, L = o.left or 22, R = o.right or 22, first = true }, Col)
-    c.LWID = o.labelW or 210
+    local c = setmetatable({ kit = self, p = page, y = o.y or -10, L = o.left or 22, R = o.right or 22, first = true,
+                             labels = {}, places = {}, needs = {} }, Col)
+    c.LWID = o.labelW or LABEL_MAX
+    c.fixed = o.labelW and true or nil
+    local pg = PageOf(page)
+    if pg then
+        pg.fhCols = pg.fhCols or {}
+        pg.fhCols[#pg.fhCols + 1] = c
+        if page.fhFit then page.fhFit(page:GetWidth() or ROW_MAX)
+        elseif page == pg then     -- a page behind a tab: its rows go in a frame that stops at ROW_MAX
+            local h = CreateFrame("Frame", nil, page)
+            h:SetPoint("TOPLEFT"); h:SetSize(math.min(ROW_MAX, self.W), 10)
+            self.onResize[#self.onResize + 1] = function(w) h:SetWidth(math.min(ROW_MAX, w)) end
+            c.p = h
+        end
+    end
+    self:OnRefresh(function() if c.p:IsVisible() then c:Fit() end end)
     return c
+end
+-- 8: the label column takes the width of its longest label, measured on screen in the font in use (Free Hub can change it)
+function Col:Fit()
+    local ref = self.labels[1] or self.texts and self.texts[1]
+    if not ref then return end
+    local p, size = ref:GetFont()
+    local key = tostring(p) .. tostring(size)
+    if self.fitKey == key then return end
+    self.fitKey = key
+    if not self.fixed and #self.labels > 0 then
+        local w = 0
+        for _, fs in ipairs(self.labels) do w = math.max(w, lib.TextWidth(fs)) end
+        self.LWID = math.max(LABEL_MIN, math.min(LABEL_MAX, math.ceil(w * 1.05) + 16))
+    end
+    for _, fn in ipairs(self.places) do fn() end
+end
+-- places a control now, and again when the label column changes
+function Col:At(fn) self.places[#self.places + 1] = fn; fn() end
+-- room a row asks for: from the control column, or from the left edge (full)
+function Col:Need(w, full) self.needs[#self.needs + 1] = { w = w, full = full } end
+function Col:NeedWidth()
+    local most = 0
+    for _, n in ipairs(self.needs) do
+        local w = type(n.w) == "function" and n.w() or n.w
+        most = math.max(most, self.L + self.R + (n.full and 0 or self.LWID) + w)
+    end
+    return math.ceil(most)
 end
 function Col:Grow() self.p:SetHeight(-self.y + 16) end
 function Col:Space(n) self.y = self.y - (n or 10); self:Grow() end
@@ -885,8 +1017,16 @@ function Col:RowLabel(text, w)
     local k = self.kit
     self.first = false
     local fs = k:Text(self.p, 13, C.text); fs:SetPoint("TOPLEFT", self.L, self.y - 9); fs:SetText(text or "")
-    k:FitLabel(fs, w or (self.LWID - 14))
+    fs:SetWordWrap(false)
+    self.labels[#self.labels + 1] = fs
+    self:At(function() self:LabelWidth(fs, w) end)
     return fs
+end
+function Col:LabelWidth(fs, w)
+    fs:SetWidth(w or (self.LWID - 12))
+    if fs.fhTip or lib.TextWidth(fs) <= (w or (self.LWID - 12)) + 1 then return end
+    fs.fhTip = true
+    self.kit:FitLabel(fs, w or (self.LWID - 12))
 end
 local ROWH = 32
 function Col:Switch(text, get, set)
@@ -894,6 +1034,8 @@ function Col:Switch(text, get, set)
     local fs = k:Text(self.p, 13, C.text); fs:SetPoint("TOPLEFT", self.L, self.y - 9); fs:SetPoint("RIGHT", self.p, "RIGHT", -(self.R + 46), 0)
     fs:SetText(text or ""); fs:SetWordWrap(false)
     self.first = false
+    self.texts = self.texts or {}; self.texts[#self.texts + 1] = fs
+    self:Need(function() return lib.TextWidth(fs) + 46 end, true)
     local sw = k:Switch(self.p, get, set)
     sw:SetPoint("TOPRIGHT", self.p, "TOPRIGHT", -self.R, self.y - 7)
     sw.labelFS = fs
@@ -904,21 +1046,30 @@ end
 function Col:Slider(text, get, set, o)
     local k = self.kit
     k.noFlow = true
-    local s, box, lbl = k:SliderRow(self.p, text, self.L, self.y, 400, get, set, o)
+    local s, box, lbl = k:SliderRow(self.p, text, self.L, self.y, 2000, get, set, o)   -- wide: the label is cut below
     k.noFlow = nil
-    lbl:ClearAllPoints(); lbl:SetPoint("TOPLEFT", self.L, self.y - 9); k:FitLabel(lbl, self.LWID - 14)
+    lbl:ClearAllPoints(); lbl:SetPoint("TOPLEFT", self.L, self.y - 9)
+    self.labels[#self.labels + 1] = lbl
+    self:Need(178)
     box:SetWidth(56)
     box:ClearAllPoints(); box:SetPoint("TOPRIGHT", self.p, "TOPRIGHT", -self.R, self.y - 4)
-    s:ClearAllPoints(); s:SetPoint("TOPLEFT", self.p, "TOPLEFT", self.L + self.LWID, self.y - 7); s:SetPoint("RIGHT", box, "LEFT", -12, 0)
+    local y = self.y - 7
+    self:At(function()
+        self:LabelWidth(lbl)
+        s:ClearAllPoints(); s:SetPoint("TOPLEFT", self.p, "TOPLEFT", self.L + self.LWID, y); s:SetPoint("RIGHT", box, "LEFT", -12, 0)
+    end)
     self.first = false
     self.y = self.y - ROWH; self:Grow()
     return s, box
 end
 -- stretch a control from the control column to the right edge
-function Col:Place(f, h)
-    f:ClearAllPoints()
-    f:SetPoint("TOPLEFT", self.p, "TOPLEFT", self.L + self.LWID, self.y - (ROWH - (h or 26)) / 2)
-    f:SetPoint("RIGHT", self.p, "RIGHT", -self.R, 0)
+function Col:Place(f, h, full)
+    local y = self.y - (ROWH - (h or 26)) / 2
+    self:At(function()
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", self.p, "TOPLEFT", self.L + (full and 0 or self.LWID), y)
+        f:SetPoint("RIGHT", self.p, "RIGHT", -self.R, 0)
+    end)
 end
 -- items = { { value, "Label" }, ... }
 function Col:Choice(text, items, get, set)
@@ -927,8 +1078,12 @@ function Col:Choice(text, items, get, set)
     k.noFlow = true
     local f = k:Segmented(self.p, items, 0, 0, 300, get, set, 26)
     k.noFlow = nil
-    self:Place(f, 26)
-    if not text then f:SetPoint("TOPLEFT", self.p, "TOPLEFT", self.L, self.y - 3) end
+    self:Place(f, 26, not text)
+    self:Need(function()
+        local w = 0
+        for _, b in ipairs({ f:GetChildren() }) do if b.label then w = math.max(w, lib.TextWidth(b.label)) end end
+        return #items * (w + 12)
+    end, not text)
     self.first = false
     self.y = self.y - ROWH; self:Grow()
     return f
@@ -945,6 +1100,7 @@ function Col:Dropdown(text, getItems, get, set, kind)
     else b = k:Dropdown(self.p, nil, 0, 0, 300, getItems, get, set, 0) end
     k.noFlow = nil
     self:Place(b, 26)
+    self:Need(150)
     -- the open list takes the button's width each time it opens (Dropdown sets it from b:GetWidth())
     self.y = self.y - ROWH; self:Grow()
     return b
@@ -958,8 +1114,11 @@ function Col:Input(text, get, set, o)
     local k = self.kit
     self:RowLabel(text)
     local eb = k:InputBox(self.p, 200, 24)
-    self:Place(eb, 24)
-    if o.width then eb:ClearAllPoints(); eb:SetPoint("TOPLEFT", self.p, "TOPLEFT", self.L + self.LWID, self.y - 4); eb:SetWidth(o.width) end
+    self:Need(o.width or 150)
+    if o.width then
+        local y = self.y - 4
+        self:At(function() eb:ClearAllPoints(); eb:SetPoint("TOPLEFT", self.p, "TOPLEFT", self.L + self.LWID, y); eb:SetWidth(o.width) end)
+    else self:Place(eb, 24) end
     if o.numeric then eb:SetJustifyH("CENTER") end
     local function commit(b)
         local t = b:GetText() or ""
@@ -973,37 +1132,41 @@ function Col:Input(text, get, set, o)
     self.y = self.y - ROWH; self:Grow()
     return eb
 end
--- a grey note under the controls of the rows above (full = from the left edge)
-function Col:Hint(text, full)
+-- a grey note under the rows above, from the left edge (8: was under the controls, too narrow there). Its height is
+-- the one it takes in the narrowest page, so it never runs into the next row.
+function Col:Hint(text)
     local k = self.kit
-    local x = full and self.L or (self.L + self.LWID)
     local fs = k:Text(self.p, 11, C.muted)
-    fs:SetPoint("TOPLEFT", x, self.y + 2)
-    local w = (self.p:GetWidth() or (k.W - k.NAVW)) - x - self.R
-    fs:SetWidth(math.max(120, w))
-    fs:SetPoint("RIGHT", self.p, "RIGHT", -self.R, 0)
+    fs:SetPoint("TOPLEFT", self.L, self.y + 2)
+    fs:SetWidth(PAGE_MIN - self.L - self.R)
     fs:SetText(text or "")
     local h = fs:GetStringHeight() or 14
+    fs:SetPoint("RIGHT", self.p, "RIGHT", -self.R, 0)
     self.y = self.y - math.max(14, h) - 10; self:Grow()
     return fs
 end
 -- a line of buttons: { { "Label", onClick, primary, width }, ... } from the control column (o.left: from the left edge)
 function Col:Buttons(list, fromLeft)
     local k = self.kit
-    local x = fromLeft and self.L or (self.L + self.LWID)
+    local x, y = 0, self.y - 2
     local out = {}
     for i, it in ipairs(list) do
         local b = k:Button(self.p, it[1], it[4] or 120, it[3], it[2])
-        b:SetPoint("TOPLEFT", self.p, "TOPLEFT", x, self.y - 2)
+        local at = x
+        self:At(function() b:SetPoint("TOPLEFT", self.p, "TOPLEFT", self.L + (fromLeft and 0 or self.LWID) + at, y) end)
         x = x + (it[4] or 120) + 8
         out[i] = b
     end
+    self:Need(x - 8, fromLeft)
     self.first = false
     self.y = self.y - 36; self:Grow()
     return unpack(out)
 end
 -- anything else: fn(parent, x, y, width) at the current row; h = height it takes
 function Col:Custom(h, fn, full)
+    local pg = PageOf(self.p)
+    if full and pg and pg.fhFit and not pg.fhList then pg.fhList = true; pg.fhFit(self.kit.W - self.kit.NAVW) end
+    if not full then self.fixed = true end     -- placed once, by fn: the label column keeps its width
     local x = full and self.L or (self.L + self.LWID)
     local w = (self.p:GetWidth() or (self.kit.W - self.kit.NAVW)) - x - self.R
     local r = fn(self.p, x, self.y, w)
@@ -1042,7 +1205,8 @@ function Col:Color(text, get, set, withAlpha)
     self:RowLabel(text)
     local b = CreateFrame("Button", nil, self.p)
     b:SetSize(56, 22)
-    b:SetPoint("TOPLEFT", self.p, "TOPLEFT", self.L + self.LWID, self.y - 5)
+    local y = self.y - 5
+    self:At(function() b:SetPoint("TOPLEFT", self.p, "TOPLEFT", self.L + self.LWID, y) end)
     local edge = k:Fill(b, { 0, 0, 0, 1 }, "BACKGROUND"); edge:SetAllPoints()
     local sw = b:CreateTexture(nil, "ARTWORK"); sw:SetTexture(WHITE); sw:SetPoint("TOPLEFT", 1, -1); sw:SetPoint("BOTTOMRIGHT", -1, 1)
     k:Border(b, 0.14)
@@ -1065,7 +1229,7 @@ function Col:ButtonRow(text, list)
     self:RowLabel(text)
     local y0 = self.y
     local r = { self:Buttons(list) }
-    self.y = y0 - ROWH; self:Grow()
+    self.y = y0 - ROWH - 4; self:Grow()      -- the button is 28 tall: a hint under it must not touch it
     return unpack(r)
 end
 -- a status line in the control column (refreshed by fn() -> text)
@@ -1073,7 +1237,8 @@ function Col:Status(text, fn)
     local k = self.kit
     if text then self:RowLabel(text) end
     local fs = k:Text(self.p, 12, C.dim)
-    fs:SetPoint("TOPLEFT", self.L + (text and self.LWID or 0), self.y - 9); fs:SetPoint("RIGHT", self.p, "RIGHT", -self.R, 0)
+    local y = self.y - 9
+    self:At(function() fs:SetPoint("TOPLEFT", self.L + (text and self.LWID or 0), y); fs:SetPoint("RIGHT", self.p, "RIGHT", -self.R, 0) end)
     fs:SetWordWrap(false)
     k:OnRefresh(function() fs:SetText(fn() or "") end)
     self.y = self.y - ROWH + 4; self:Grow()
@@ -1147,6 +1312,7 @@ function Kit:RegisterHub(id, build, minimapFn)
         frame.fhClose:Hide()
         frame.fhMover = FreeHub:GetFrame()
         frame.fhNaturalW, frame.fhNaturalH = kit.W, kit.H
+        frame.fhNeedW = function() return kit:MinWidth() end
         frame:Show()
         return frame
     end
