@@ -7,7 +7,7 @@
      local kit = LibStub("LibFreeUI-1.0"):New({ name = "FreeGuildOptions", title = "Free Guild", sub = "Guild ranks",
                                                  icon = path, w = 860, h = 640, addon = "FreeGuild" })
 ]]
-local MAJOR, MINOR = "LibFreeUI-1.0", 9   -- 9: open lists take the clicks again inside Free Hub; 8: narrow windows (kit:MinWidth), tight rows, label column cut to its longest label, open lists never clipped by Free Hub; 7: windows closed at the start of a fight, reopened after it; 6: side navigation (o.nav), page builder (kit:Column), aligned label column
+local MAJOR, MINOR = "LibFreeUI-1.0", 10   -- 10: rows of an open list always above the list, which takes their clicks if they do not get the mouse; 9: open lists take the clicks again inside Free Hub; 8: narrow windows (kit:MinWidth), tight rows, label column cut to its longest label, open lists never clipped by Free Hub; 7: windows closed at the start of a fight, reopened after it; 6: side navigation (o.nav), page builder (kit:Column), aligned label column
 -- 5: SliderRow follows its number box while typing, commits on focus loss
 local lib = LibStub and LibStub:NewLibrary(MAJOR, MINOR)
 if not lib then return end
@@ -449,6 +449,36 @@ function lib.PlaceList(list, b)
     if up then list:SetPoint("BOTTOMLEFT", b, "TOPLEFT", 0, 2) else list:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -2) end
 end
 
+-- 10: the rows of an open list are put above the list itself at each opening. After a while in game the rows
+-- still showed but the list took the mouse in their place (measured: list on top, level 104), as it does when both are
+-- on the same level; what moves the rows down is not known. lib.ListMouse is the safety net: when the list
+-- itself gets the mouse, it lights and clicks the row under the cursor.
+function lib.RaiseList(list, rows, level)
+    list:SetFrameStrata("FULLSCREEN_DIALOG")
+    list:SetFrameLevel(level)
+    for _, r in ipairs(rows) do
+        r:SetFrameStrata("FULLSCREEN_DIALOG")
+        r:SetFrameLevel(level + 2)
+        r:EnableMouse(true)
+    end
+end
+function lib.ListMouse(list, rows)
+    local function light(r, on)
+        if r.hl then r.hl:SetShown(on) elseif r.LockHighlight then if on then r:LockHighlight() else r:UnlockHighlight() end end
+    end
+    local function hover() for _, r in ipairs(rows) do light(r, r:IsShown() and not r.isSep and r:IsMouseOver() or false) end end
+    local function stop() list:SetScript("OnUpdate", nil); for _, r in ipairs(rows) do light(r, false) end end
+    list:SetScript("OnEnter", function() list:SetScript("OnUpdate", hover) end)
+    list:SetScript("OnLeave", stop)
+    list:HookScript("OnHide", stop)
+    list:SetScript("OnMouseUp", function(_, button)
+        if button ~= "LeftButton" then return end
+        for _, r in ipairs(rows) do
+            if r:IsShown() and r:IsMouseOver() then r:GetScript("OnClick")(r, button); return end
+        end
+    end)
+end
+
 -- items: { { key=, label= }, ... } or a function returning that. labelW: width of the label (0 = no label)
 function Kit:Dropdown(parent, text, x, y, width, getItems, get, set, labelW)
     if type(getItems) ~= "function" then local items = getItems; getItems = function() return items end end
@@ -545,6 +575,7 @@ function Kit:Dropdown(parent, text, x, y, width, getItems, get, set, labelW)
         end
     end
     list.render = render
+    lib.ListMouse(list, rows)
     list:SetScript("OnMouseWheel", function(_, d) offset = offset - d * 3; render() end)
     b:SetScript("OnClick", function()
         if list:IsShown() then list:Hide(); lib.openList = nil; return end
@@ -555,8 +586,7 @@ function Kit:Dropdown(parent, text, x, y, width, getItems, get, set, labelW)
         list:SetWidth(b:GetWidth() or (width - labelW))
         -- 9: the list stays a child of this window. 8 gave it to Free Hub's window (to escape its clipping), but the game
         -- never gives the mouse to a frame outside a top-level window over that window, whatever its strata or level.
-        list:SetFrameStrata("FULLSCREEN_DIALOG")
-        list:SetFrameLevel(((kit.frame and kit.frame:GetFrameLevel()) or 1) + 100)
+        lib.RaiseList(list, rows, ((kit.frame and kit.frame:GetFrameLevel()) or 1) + 100)
         render()
         lib.PlaceList(list, b)
         list:Show(); lib.openList = list
