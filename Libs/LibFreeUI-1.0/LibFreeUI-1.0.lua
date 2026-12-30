@@ -7,7 +7,7 @@
      local kit = LibStub("LibFreeUI-1.0"):New({ name = "FreeGuildOptions", title = "Free Guild", sub = "Guild ranks",
                                                  icon = path, w = 860, h = 640, addon = "FreeGuild" })
 ]]
-local MAJOR, MINOR = "LibFreeUI-1.0", 8   -- 8: narrow windows (kit:MinWidth), tight rows, label column cut to its longest label, open lists never clipped by Free Hub; 7: windows closed at the start of a fight, reopened after it; 6: side navigation (o.nav), page builder (kit:Column), aligned label column
+local MAJOR, MINOR = "LibFreeUI-1.0", 9   -- 9: open lists take the clicks again inside Free Hub; 8: narrow windows (kit:MinWidth), tight rows, label column cut to its longest label, open lists never clipped by Free Hub; 7: windows closed at the start of a fight, reopened after it; 6: side navigation (o.nav), page builder (kit:Column), aligned label column
 -- 5: SliderRow follows its number box while typing, commits on focus loss
 local lib = LibStub and LibStub:NewLibrary(MAJOR, MINOR)
 if not lib then return end
@@ -436,6 +436,19 @@ function Kit:SliderRow(parent, text, x, y, width, get, set, o)
     return s, box, lbl
 end
 
+-- 9: an open list goes under its button, or above it when Free Hub clips the options and there is more room there
+function lib.PlaceList(list, b)
+    local clip = list:GetParent()
+    while clip and not (clip.DoesClipChildren and clip:DoesClipChildren()) do clip = clip.GetParent and clip:GetParent() or nil end
+    local up = false
+    if clip then
+        local top, bottom, ct, cb = b:GetTop(), b:GetBottom(), clip:GetTop(), clip:GetBottom()
+        if top and bottom and ct and cb then up = bottom - cb < list:GetHeight() + 2 and ct - top > bottom - cb end
+    end
+    list:ClearAllPoints()
+    if up then list:SetPoint("BOTTOMLEFT", b, "TOPLEFT", 0, 2) else list:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -2) end
+end
+
 -- items: { { key=, label= }, ... } or a function returning that. labelW: width of the label (0 = no label)
 function Kit:Dropdown(parent, text, x, y, width, getItems, get, set, labelW)
     if type(getItems) ~= "function" then local items = getItems; getItems = function() return items end end
@@ -540,12 +553,13 @@ function Kit:Dropdown(parent, text, x, y, width, getItems, get, set, labelW)
         offset = 0
         for i, it in ipairs(items) do if it.key == get() then offset = math.max(0, i - 6) end end
         list:SetWidth(b:GetWidth() or (width - labelW))
-        -- 8: Free Hub clips the options it scrolls sideways: the open list belongs to the hub's window, not to them
-        local host = kit.frame and (kit.frame.fhMover or kit.frame)
-        if host and list:GetParent() ~= host then list:SetParent(host) end
+        -- 9: the list stays a child of this window. 8 gave it to Free Hub's window (to escape its clipping), but the game
+        -- never gives the mouse to a frame outside a top-level window over that window, whatever its strata or level.
         list:SetFrameStrata("FULLSCREEN_DIALOG")
-        list:SetFrameLevel(((host and host:GetFrameLevel()) or 1) + 100)
-        render(); list:Show(); lib.openList = list
+        list:SetFrameLevel(((kit.frame and kit.frame:GetFrameLevel()) or 1) + 100)
+        render()
+        lib.PlaceList(list, b)
+        list:Show(); lib.openList = list
     end)
     b.placeholder = ""
     self:OnRefresh(function()
