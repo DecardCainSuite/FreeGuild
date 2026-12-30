@@ -160,7 +160,7 @@ local function OnWhisper(text, sender)
     if kw == "" then return end                       -- feature off
     if not sender or sender == "" then return end
     if string.lower(Trim(text)) ~= kw then return end  -- the whole message must be the keyword
-    local me = UnitName and UnitName("player")
+    local me = ns.UnitFull("player")
     if me and ns.Short(sender) == me then return end
     if not IsInGuild() or not ns.CanInviteToGuild() then return end
     if #ns.members == 0 then

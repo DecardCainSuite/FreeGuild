@@ -24,6 +24,21 @@ end
 local function Short(name) return name and (name:match("^([^%-]+)") or name) or "?" end
 ns.Short = Short
 
+-- "First Surname" of a unit. UnitName gives the two parts apart on this client; the guild roster and the senders of
+-- messages have them together, and two players can have the same first name.
+function ns.UnitFull(unit)
+    if not UnitName then return nil end
+    if unit == "player" then
+        local LFP = LibStub and LibStub("LibFreeProfiles-1.0", true)
+        local n = LFP and LFP.FullName and LFP.FullName()
+        if n and n:find(" ", 1, true) then return n end
+    end
+    local first, surname = UnitName(unit)
+    if issecretvalue and (issecretvalue(first) or issecretvalue(surname)) then return nil end
+    if first and surname and surname ~= "" and not first:find(" ", 1, true) then return first .. " " .. surname end
+    return first
+end
+
 function ns.GetDB() return db end
 function ns.GuildDB() return gdb end
 

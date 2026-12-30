@@ -22,14 +22,14 @@ end
 function ns.GroupNames()
     local out = {}
     local function add(n) if n then out[n] = true; out[ns.Short(n)] = true end end
-    add(UnitName and UnitName("player"))
+    add(ns.UnitFull("player"))
     local n = GetNumGroupMembers and GetNumGroupMembers() or 0
     if InRaidNow() and GetRaidRosterInfo then
         for i = 1, n do add((GetRaidRosterInfo(i))) end
     elseif UnitName then
         for i = 1, 4 do
-            local nm, realm = UnitName("party" .. i)
-            if nm then add(nm); if realm and realm ~= "" then add(nm .. "-" .. realm) end end
+            -- local nm, realm = UnitName("party" .. i)     -- the second value is the surname on this client
+            add(ns.UnitFull("party" .. i))
         end
     end
     return out
@@ -103,7 +103,7 @@ end
 -- invite these members (member tables). Skips me, offline members and people already in my group.
 -- returns added, skippedOffline
 function ns.InviteMembers(list)
-    local me = UnitName and UnitName("player")
+    local me = ns.UnitFull("player")
     local inGroup = ns.GroupNames()
     local added, offline = 0, 0
     for _, m in ipairs(list) do

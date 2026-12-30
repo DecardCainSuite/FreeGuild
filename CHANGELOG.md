@@ -1,3 +1,10 @@
+## Free Guild 1.9.3
+
+- **Raid attendance**: in a party of five, members are recognised by first name and surname, so they are no longer marked absent.
+- **Invites**: you and the members already in your party are left out of the invites, by full name.
+- **Shared rosters**: your own messages, which the game sends back to you, are ignored as they should be.
+- **Invite by whisper**: a player with the same first name as you is no longer ignored.
+
 ## Free Guild 1.9.2
 
 - **Drop-down lists in Free Hub**: clicking a line of an open list works again.

@@ -457,7 +457,7 @@ end
 
 -- ------------------------------------------------------------ receiving
 local function IsMe(sender)
-    local me = UnitName and UnitName("player")
+    local me = ns.UnitFull("player")
     if not me then return false end
     if sender == me then return true end
     return sender == me .. "-" .. MyRealm()
