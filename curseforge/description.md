@@ -47,8 +47,11 @@ Rank management for guild masters and officers on WoW Forever.
 ## Raids
 
 - Several raid rosters per guild: main or bench, role (tank, healer, DPS), excused for the next raid.
+- **Shared with the guild**: every member who runs Free Guild gets the same rosters, by itself, when guild members with the addon are online together. A line shows who sent the last update, and when.
+- **Editors**: the guild master chooses which ranks can change the rosters (the guild master and the next rank by default). Everybody else sees them, read only.
 - **Invite roster** invites the main roster members who are online (Shift-click: the bench too).
 - **Take attendance** records who is in your group: present, absent, excused or bench. Attendance % and the last 12 raids for each member.
+- **Sort on up to three columns**: click a title to sort, Shift-click another to add it, right-click to take it out.
 
 ## Mains and alts
 
