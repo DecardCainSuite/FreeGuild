@@ -22,76 +22,58 @@
 
 # Free Guild
 
-Rank management for guild masters and officers on WoW Forever.
+For guild masters and officers who are tired of promoting people one by one.
 
-## Roster
-
-- Sortable list: name, level, class, rank, last online, note, and the **officer note** when your rank can read it. Search by name, note or class; filter by rank, level range and online.
-- Select many members (click, Shift-click for a range, "Select shown"), choose a rank, queue the changes.
-- An orange `*` shows members whose rank does not match your rules. The **To change** filter lists only the members your rules would really move, and queues them all in one click.
-- **Invite** sends a group invitation to the selected members who are online (the group becomes a raid when needed).
+![Guild members by class, level and rank](https://raw.githubusercontent.com/DecardCainSuite/FreeGuild/main/curseforge/page/stats.webp)
 
 ## Rules
 
-- Up to 8 rules, first match wins. Each rule can combine: **level range**, **class**, **current rank**, **member since** (days), **offline for** (days), and text in the **public or officer note**.
-- Rules never touch protected ranks, and only promote unless you allow demotions.
-- Reminder at login when someone should get a new rank. Export / import your rules.
-- The game does not tell when a member joined: Free Guild remembers the first day it saw each member and counts from there.
+Say who should have which rank: by level, class, days in the guild, days offline or a word in a note. Free Guild finds the members who don't match and queues the changes.
 
-## Stats
+![Rules by level](https://raw.githubusercontent.com/DecardCainSuite/FreeGuild/main/curseforge/page/rules.webp)
 
-- Total, online, offline, average level, new members this week, members away for 14-29 and 30+ days, level 60s.
-- Members by class, by level band and by rank, with counts, percentages and bars. Click a line to open the roster filtered on it.
-- "Online only" switch to count only the members who are online.
+The game only allows one rank change per click, so press **Apply next**, or a key you choose, until the queue is empty.
 
-## Raids
+## Raid rosters
 
-- Several raid rosters per guild: main or bench, role (tank, healer, DPS), excused for the next raid.
-- **Shared with the guild**: every member who runs Free Guild gets the same rosters, by itself, when guild members with the addon are online together. A line shows who sent the last update, and when.
-- **Editors**: the guild master chooses which ranks can change the rosters (the guild master and the next rank by default). Everybody else sees them, read only.
-- **Invite roster** invites the main roster members who are online (Shift-click: the bench too).
-- **Take attendance** records who is in your group: present, absent, excused or bench. Attendance % and the last 12 raids for each member.
-- **Sort on up to three columns**: click a title to sort, Shift-click another to add it, right-click to take it out.
+Main, bench, roles, invites and attendance. Everyone in the guild with the addon gets the same roster, and you decide which ranks can edit it.
 
-## Mains and alts
+![A raid roster](https://raw.githubusercontent.com/DecardCainSuite/FreeGuild/main/curseforge/page/raids.webp)
 
-- Each member declares his main from his own Free Guild; officers accept it in one click and it is written in the officer note ("Main: First Last").
-- Members without the addon are linked by hand. The *Families* view shows each main with its alts and their levels.
+## Also in there
 
-## Invite by whisper
+- Mains and alts: members declare their main, an officer accepts it.
+- A keyword that players can whisper to ask for an invite (off by default). You still click to send it.
+- Message of the day, guild information and notes on one page.
 
-- Off by default (Rules > Options). A player outside your guild who whispers your keyword opens a small window: one click on its button sends the guild invite.
-- Requests wait during combat, and an automatic reply can be sent.
+It opens from a tab on the game's guild window, or with `/fg`.
 
-## Applying changes
+![Free Guild tab on the guild window](https://raw.githubusercontent.com/DecardCainSuite/FreeGuild/main/curseforge/page/gametab.webp)
 
-The game only allows **one rank change per click or key press**. Free Guild queues the changes and sends the next one each time you press **Apply next** or its key binding (Key Bindings › AddOns › Free Guild). No need to refresh the roster between clicks; changes that did not go through are queued again.
+What you can change depends on your rank in the guild. The game doesn't say when somebody joined, so "days in the guild" starts on the day the addon first saw them.
 
-## Guild tab
+## What's new
 
-- Message of the day and guild information: read and edit. When the game keeps an edit to its own window, Free Guild uses the game's `/gmotd` command or gives you the text to paste there.
-- Public and officer notes of the selected member. WoW Forever keeps note changes to its own guild window: **Copy** selects your text, ready to paste on the member there.
-- Last known guild bank money, with the date it was seen.
+**1.9.3**
 
-## Queue & log
+- Attendance is right in a party of five
+- People already in your party are not invited again
 
-The changes waiting to be sent, and the last 300 actions.
+**1.9.0**
 
-## In the game's guild window
+- Invite by whisper
 
-A side tab on the game's Guild & Communities window opens Free Guild in one click.
+**1.6.0**
 
-## Commands
+- Raid rosters shared with the whole guild, and edited only by the ranks you choose
 
-- `/fg` — open the window
-- `/fg next` — show the next queued change
+---
 
-## Free Hub
+Found a bug, or something missing? Tell me in the comments or on [GitHub](https://github.com/DecardCainSuite/FreeGuild/issues).
 
-Free Guild works on its own. With **Free Hub** installed, its options open inside the hub next to the other Free addons, and a single minimap button replaces theirs.
 
-## Notes
+## Support my work
 
-- Built for WoW Forever. Rank changes use the game's own `/gpromote` and `/gdemote` commands, one step per click.
-- What you can change depends on your guild rank permissions.
-- Bug reports and ideas are welcome in the comments.
+I make these addons on my own and they are free. If they are useful to you and you want to help, thank you!
+
+[![Ko-fi](https://raw.githubusercontent.com/DecardCainSuite/FreeHub/main/curseforge/page/kofi.png)](https://ko-fi.com/decardcain)[![PayPal](https://raw.githubusercontent.com/DecardCainSuite/FreeHub/main/curseforge/page/paypal.png)](https://paypal.me/flocautank)
