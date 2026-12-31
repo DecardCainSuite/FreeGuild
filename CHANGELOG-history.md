@@ -2,6 +2,10 @@
 
 Newest first. Each release's notes come from `CHANGELOG.md` at the time it was published.
 
+## Free Guild 1.9.4
+
+- **New icon**: the whole Free suite has new icons, one object per addon in the same colours, easier to tell apart in the AddOns list and in Free Hub.
+
 ## Free Guild 1.9.3
 
 - **Raid attendance**: in a party of five, members are recognised by first name and surname, so they are no longer marked absent.
